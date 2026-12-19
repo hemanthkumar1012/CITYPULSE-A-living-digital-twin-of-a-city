@@ -1,0 +1,20 @@
+import {buildNetwork,optimize} from '../model.js'
+import data from '../bengaluru.json' with {type:'json'}
+import {initial,simulate} from '../model.js'
+const net=buildNetwork(data)
+const workloads=[
+  ['Bengaluru graph + 25 shortest-path tables',()=>buildNetwork(data)],
+  ['Search 2,024 triples',()=>optimize(net,3,18,'within')],
+  ['Port Azure 08:00 snapshot',()=>simulate(initial,8)]
+]
+console.log(process.version,process.platform,process.arch,'| 2 warmups, 20 samples | milliseconds')
+for(const [name,run] of workloads){
+  run();run()
+  const times=Array.from({length:20},()=>{
+    const start=performance.now()
+    run()
+    return performance.now()-start
+  }).sort((a,b)=>a-b)
+  console.log(name,'median',((times[9]+times[10])/2).toFixed(2),'p95',times[18].toFixed(2))
+  if(times[18]>5000)process.exitCode=1
+}

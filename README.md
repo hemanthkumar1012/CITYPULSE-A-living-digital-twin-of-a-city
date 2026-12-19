@@ -1,5 +1,19 @@
 # CityPulse · Port Azure
 
+## Bengaluru Access Lab
+
+[Open the lab](https://citypulse-port-azure-hk.vercel.app/?lab) to test where new service hubs could reach more people. Click letters to build a manual plan or choose a target and press **Find best sites**. Compare the five-minute count with the slowest tenth of trips (P90). Copy a link to replay your plan.
+
+The model uses an offline OpenStreetMap extract, a hypothetical base and 144 equally weighted synthetic locations. Two new hubs at 18 km/h illustrate the trade-off. Optimizing for coverage reaches 89 points in five minutes. Optimizing mean time reaches 82, but cuts average time from 4.70 to 4.57 minutes. The exercise is educational. See [provenance and limitations](DATA.md).
+
+## Reproduce checks
+
+With Node 24 run `npm ci`, `npm test`, `npm run build` and `npm run bench`. For browser checks run `npx playwright install chromium` then `npm run test:browser`. On Linux CI the install includes `--with-deps`. Browser checks use a temporary local Vite preview. The workflow runs on pushes, pull requests, manual dispatch and Mondays at 02:27 UTC. The benchmark reports medians and p95 from 20 measurements after two warmups. A five-second p95 ceiling catches major slowdowns, with no guarantee for other devices.
+
+## Port Azure simulation
+
+The default Node test run discovers the browser suite. Run the build first to refresh the production preview. Without Chromium it reports an explicit skip locally. CI installs Chromium, then runs all 17 tests and treats a missing browser as a failure. To use a locally installed Edge browser in PowerShell, set `$env:BROWSER_CHANNEL='msedge'`.
+
 [Open the simulator](https://citypulse-port-azure-hk.vercel.app/) · [Try a saved morning scenario](https://citypulse-port-azure-hk.vercel.app/#480.closed-111.metro-62.health-72)
 
 What happens when the busiest crossing closes? Spend a fictional $100M on a plan for 2,400 simulated residents. Compare travel times, access to emergency care, pollution and utility demand at the same time of day.
