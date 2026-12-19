@@ -130,7 +130,12 @@ export function city(canvas,pick){
     zoom=T.MathUtils.clamp(zoom*(k==='plus'?1.19:k==='minus'?1/1.19:1),.65,2.6);view()
   }
   canvas.onwheel=e=>{e.preventDefault();control(e.deltaY<0?'plus':'minus')}
-  const tags=document.querySelector('#tags')
+  const tags=document.querySelector('#tags'),route=document.querySelector('#dispatch')
+  let path=[],start=0
+  function dispatch(ids){
+    path=ids;start=performance.now();dirty=true
+    route.toggleAttribute('hidden',!path.length)
+  }
   let markers=[],overlay,cars=[],vehicle
   function update(plan,d,l){
     dirty=true;tags.replaceChildren();markers=[]
@@ -174,7 +179,15 @@ export function city(canvas,pick){
       const [x,y]=project(p)
       m.style.transform='translate('+Math.round(x-15)+'px,'+Math.round(y-40)+'px)'
     }
+    if(path.length){
+      const pts=path.map(i=>project(nodes[i]))
+      const step=rate?Math.min(path.length-1,Math.max(0,(now-start)/650)):path.length-1
+      const a=Math.floor(step),b=Math.min(a+1,path.length-1)
+      const dot=route.querySelector('circle')
+      if(dirty)route.querySelectorAll('polyline').forEach(line=>line.setAttribute('points',pts.join(' ')))
+      for(let j=0;j<2;j++)dot.setAttribute(j?'cy':'cx',pts[a][j]+(pts[b][j]-pts[a][j])*(step-a))
+    }
     dirty=false;renderer.render(scene,camera)
   }
-  return {render,update,control,select:t=>tool=t}
+  return {render,update,control,dispatch,select:t=>tool=t}
 }

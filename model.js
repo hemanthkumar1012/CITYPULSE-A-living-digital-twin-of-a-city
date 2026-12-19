@@ -78,10 +78,37 @@ export function simulate(plan,hour){
   const response=road.map(s=>Math.min(...plan.health.map(n=>s.d[n]))*.72+1)
   const access=residents.filter(([home])=>response[home]<=10).length
   const emissions=load.map((v,i)=>v*(1+(v/100)**2)*.085*(plan.parks.some(p=>roads[i].includes(p))?.65:1))
-  return {load,response,emissions,blocked,trips:trips.length,metrics:{
+  const dispatch=road.map((s,i)=>{
+    if(!isFinite(response[i]))return []
+    let v=plan.health.reduce((a,b)=>s.d[a]<s.d[b]?a:b)
+    const path=[v]
+    while(v!==i){v=s.via[v][0];path.push(v)}
+    return path
+  })
+  return {load,response,dispatch,emissions,blocked,trips:trips.length,metrics:{
     travel:minutes/Math.max(1,trips.length-blocked),access:100*access/pop,
     transit:100*rail/trips.length,air:emissions.reduce((a,b)=>a+b,0)/100,
     water:pop*(4+peak*3)+plan.parks.length*110+plan.health.length*290,
     power:pop*(.32+peak*.18)+plan.metro.length*75+plan.health.length*140
   }}
+}
+
+export function encode(plan,minute){
+  const entries=Object.keys(cost).flatMap(k=>plan[k].slice(initial[k].length).map(i=>k+'-'+i))
+  return [minute,...entries].join('.')
+}
+export function decode(code){
+  const [start,...steps]=code.split('.')
+  if(!/^\d{1,4}$/.test(start)||+start>=1440||steps.length>50)return null
+  let plan=initial
+  const history=[]
+  for(const step of steps){
+    if(!/^[a-z]+-\d+$/.test(step))return null
+    const [tool,index]=step.split('-')
+    const next=edit(plan,tool,+index)
+    if(typeof next==='string')return null
+    history.push(plan)
+    plan=next
+  }
+  return {minute:+start,plan,history}
 }

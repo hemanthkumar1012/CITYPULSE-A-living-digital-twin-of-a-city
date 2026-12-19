@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter/index.css'
 import './style.css'
 import {createIcons,Activity,MapPin,CircleHelp,Undo2,RotateCcw,Columns2,ArrowUpRight,Boxes,Car,Wind,Ambulance,LocateFixed,Rotate3d,Plus,Minus,Pause,Play,X,MousePointer2,Construction,TrainFront,Hospital,Trees,Clock3} from 'lucide'
-import {initial,spend,edit,cost,roads} from './model.js'
+import {initial,spend,edit,cost,roads,encode,decode} from './model.js'
 import {city} from './city.js'
 
 const $=s=>document.querySelector(s)
@@ -36,6 +36,7 @@ $('#exit').onclick=()=>$('dialog').close()
 $('#help').onclick=()=>modal('Planning Port Azure',
   '<p>Drag to pan, scroll to zoom, or rotate with the map controls. Select a tool, then click a road segment or the nearest intersection. Try closing the central bridge.</p><p>Inspect a junction for a simulated ambulance response. Metro stations connect directly to each other. Trees reduce the local pollution score. Compare checks your plan against the original city at the same time.</p><p>The timeline cycles through a fictional weekday. Every 15 simulated minutes, residents choose routes based on travel times and congestion. Cars illustrate traffic volumes. Access measures residents within ten modeled minutes of hospital response. Pollution is a relative index. This is an educational model.</p>')
 function request(){
+  map.dispatch([])
   $('#money').textContent='$'+(100-spend(plan))+'M'
   $('progress').value=100-spend(plan)
   $('#undo').disabled=!history.length
@@ -62,12 +63,23 @@ function compare(){
   modal('Scenario comparison','<p>Port Azure · '+$('#time').textContent+' · '+current.trips+' planned trips</p><table><tr><th>Metric</th><th>Original</th><th>Your plan</th></tr>'+
     rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table><p>Commute time excludes disconnected trips. Hospital access uses a ten-minute response threshold. Pollution is a relative score, lower is better.</p>')
 }
-$('#compare').onclick=$('#details').onclick=compare
+$('#compare').onclick=$('#details').onclick=()=>{
+  compare()
+  const share=document.createElement('button')
+  share.id='share';share.textContent='Copy scenario link'
+  share.onclick=async()=>{
+    const url=location.href.split('#')[0]+'#'+encode(plan,minute)
+    try{await navigator.clipboard.writeText(url);share.textContent='Scenario link copied'}
+    catch{prompt('Copy this scenario link',url)}
+  }
+  $('article').append(share)
+}
 function pick(i){
   if(i===undefined)return say('Move closer to a road or intersection')
   if(tool==='inspect'){
     if(!current)return
     const t=current.response[i]
+    map.dispatch(current.dispatch[i])
     say('Junction '+(i+1)+' · Ambulance '+(isFinite(t)?t.toFixed(1)+' min':'unreachable')+' · '+roads.filter((r,n)=>r.includes(i)&&!plan.closed.includes(n)).length+' open roads')
     return
   }
@@ -82,7 +94,7 @@ for(const [k,[name,icon,c]] of Object.entries(tools)){
   b.innerHTML='<i data-lucide="'+icon+'"></i>'+name+(cost[k]?'<small>$'+cost[k]+'M</small>':'')
   if(tool===k)b.className='on'
   b.onclick=()=>{
-    $('#actions .on').className='';b.className='on';map.select(tool=k)
+    $('#actions .on').className='';b.className='on';map.select(tool=k);map.dispatch([])
     say(k==='closed'?'Click a road segment to close it':name+' · Click an intersection'+(cost[k]?' · $'+cost[k]+'M':''))
   }
   $('#actions').append(b)
@@ -122,5 +134,13 @@ function draw(t){
   if(current)map.render(t,playing&&!$('dialog').open?rate:0)
   requestAnimationFrame(draw)
 }
-sync();request();requestAnimationFrame(draw)
+function restore(){
+  const saved=decode(location.hash.slice(1))
+  if(!saved)return
+  plan=saved.plan;minute=saved.minute;playing=false
+  history.splice(0,history.length,...saved.history)
+  clock();say('Shared scenario loaded · Press play to resume')
+}
+window.onhashchange=()=>{restore();sync();request()}
+restore();sync();request();requestAnimationFrame(draw)
 
