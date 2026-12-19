@@ -1,5 +1,7 @@
 # Repository Guidelines
 
+The entry module loads the Bengaluru lab when the URL includes `?lab`. Keep graph preprocessing and site search in lab-model.js. Preserve OSM attribution and version the data before changing site identifiers. Review DATA.md before touching the importer. Use the citypulse-check skill in .agents/skills for release checks.
+
 ## Structure
 Keep deterministic calculations in model.js and simulation requests in worker.js. Use city.js for Three.js geometry, rendering and hit testing. Wire UI events in main.js. Keep static markup and responsive styles in index.html and style.css. Tests live in test/.
 

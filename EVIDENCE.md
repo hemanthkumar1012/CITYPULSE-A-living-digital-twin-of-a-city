@@ -1,5 +1,33 @@
 # CityPulse development record
 
+## Bengaluru extension
+
+[Access Lab](https://citypulse-port-azure-hk.vercel.app/?lab) · [PR #1](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/pull/1) · [Data provenance](DATA.md)
+
+The decision problem is how to place up to three hubs when five-minute coverage and average travel time disagree. We chose an exact search over a finite shortlist to avoid presenting a heuristic as optimal. At 18 km/h and two hubs the coverage winner I + X serves 89 locations (4.70 min mean). F + N serves 82 but improves the mean to 4.57 min. These are modeled trips on real streets, with synthetic demand. The test suite independently counts every pair at the 1,200 m threshold.
+
+### Review and automation
+
+- Requested @codex review on PR #1. The original [PR check](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/actions/runs/50516074605) passed.
+- Verified 16 Node tests and a production build. Edge exercised keyboard selection, undo, comparison and URL replay. Axe reported zero rule violations for the tested WCAG 2.0/2.1 A/AA checks in three states. Manual inspection prompted a spacing correction and pin separation assertions at widths 320, 390, 768 and 1024.
+- The workflow now runs checks every Monday as well as on pushes, PRs and manual dispatch. See the [release skill](.agents/skills/citypulse-check/SKILL.md).
+
+### Benchmarks
+
+Local Node v24.21.0 on Windows x64, two warmups and twenty measurements per task. Run `npm run bench` to repeat. Times vary by machine and load.
+
+| Workload | Median, ms | P95, ms |
+| --- | ---: | ---: |
+| Graph and 25 shortest-path tables | 115.63 | 184.21 |
+| Search all 2,024 triples | 100.45 | 142.57 |
+| Port Azure snapshot | 76.03 | 90.23 |
+
+### Model and effort
+
+The session recorded gpt-6.3-astra with medium effort for implementation and this iteration. Codex handled the design, implementation and interpretation. Deterministic code handled enumeration, data reduction, route checks and timing. No cross-model comparison or manual effort change is claimed.
+
+## Original Port Azure release
+
 | Stage | Evidence |
 | --- | --- |
 | Understand | Explore the trade-off between commuting and access to care when a bridge closes. Use synthetic residents so experiments are reproducible. |

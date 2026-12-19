@@ -49,6 +49,15 @@ try{
   assert.equal(await page.innerText('tbody'),measure)
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await audit('Mobile lab')
+  for(const width of [320,390,768,1024]){
+    await page.setViewportSize({width,height:800})
+    const separated=await page.evaluate(()=>{
+      const pins=Array.from(document.querySelectorAll('#map button'),b=>b.getBoundingClientRect())
+      return pins.length===25 && pins.every((a,i)=>pins.slice(i+1).every(b=>
+        Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2)>=(a.width+b.width)/2))
+    })
+    assert.ok(separated,'Overlapping pins at '+width)
+  }
   assert.deepEqual(errors,[])
   console.log('Scenario, undo, routing, keyboard input, plan replay and mobile checks passed')
 }finally{

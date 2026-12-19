@@ -43,3 +43,9 @@ figcaption{text-align:center;margin-top:12px}
 figcaption a{color:inherit}
 @media(max-width:920px){main{flex-direction:column;max-width:660px;margin:12px auto;padding:0 10px;gap:12px}section{width:100%;padding:18px}figure{padding:12px;flex:auto}#map{width:100%}.brand{font-size:16px;gap:4px}.brand svg{width:27px}header{font-size:12px;padding:0 10px;gap:7px}#copy{font-size:11px;padding:8px}#map button{width:24px;height:24px}.legend,.maphead span{font-size:10px}.maphead{font-size:13px}}
 
+@media(max-width:400px){
+  main figure{padding:10px 4px}
+  figure #map button[aria-pressed=true]{transform:translate(-50%,-50%);border-width:2px}
+  figure #map button{box-shadow:0 0 0 1px #113646}
+  figure .maphead{padding:0 6px}
+}
