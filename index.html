@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CityPulse · Port Azure</title>
+</head>
+<body>
+<canvas aria-label="3D map of Port Azure. Drag to pan, scroll to zoom."></canvas>
+<div id="tags"></div><div id="hover" hidden></div>
+<header>
+  <div class="logo"><i data-lucide="activity"></i></div><strong>CityPulse</strong>
+  <div class="place"><i data-lucide="map-pin"></i> Port Azure <small>2,400 residents</small></div>
+  <span class="space"></span><span id="live">Running</span>
+  <button id="help" title="Simulation guide"><i data-lucide="circle-help"></i></button>
+  <button id="undo" title="Undo last change"><i data-lucide="undo-2"></i></button>
+  <button id="reset" title="Reset plan"><i data-lucide="rotate-ccw"></i><span>Reset</span></button>
+  <button id="compare"><i data-lucide="columns-2"></i>Compare</button>
+</header>
+<section id="tools">
+  <h2>Planning tools</h2>
+  <div id="actions"></div>
+  <div class="budget"><small>Budget left</small><b id="money">$100M</b></div>
+  <progress max="100" value="100"></progress>
+</section>
+<section id="stats">
+  <h2>City pulse <i data-lucide="activity"></i></h2>
+  <div id="numbers"></div>
+  <button id="details">View full report <i data-lucide="arrow-up-right"></i></button>
+</section>
+<div id="layers">
+  <button class="on" data-layer="city"><i data-lucide="boxes"></i>City</button>
+  <button data-layer="traffic"><i data-lucide="car"></i>Traffic</button>
+  <button data-layer="air"><i data-lucide="wind"></i>Pollution</button>
+  <button data-layer="access"><i data-lucide="ambulance"></i>Access</button>
+</div>
+<div id="legend" hidden>Low <em></em> High</div>
+<div id="camera">
+  <button data-cam="home" title="Recenter"><i data-lucide="locate-fixed"></i></button>
+  <button data-cam="rotate" title="Rotate"><i data-lucide="rotate-3d"></i></button>
+  <button data-cam="plus" title="Zoom in"><i data-lucide="plus"></i></button>
+  <button data-cam="minus" title="Zoom out"><i data-lucide="minus"></i></button>
+</div>
+<div id="toast" role="status" hidden></div>
+<footer>
+ <button id="play" title="Play or pause"><i data-lucide="pause"></i></button>
+ <button id="speed" title="Change speed">1×</button>
+ <div id="time">08:00</div>
+ <div id="timeline"><input type="range" min="0" max="1439" value="480" aria-label="Time of day">
+ <div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>
+</footer>
+<dialog><button id="exit" title="Close"><i data-lucide="x"></i></button><article></article></dialog>
+<script type="module" src="./main.js"></script>
+</body></html>
