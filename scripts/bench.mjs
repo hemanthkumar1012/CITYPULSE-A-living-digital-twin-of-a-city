@@ -1,4 +1,4 @@
-import {buildNetwork,optimize} from '../lab-model.js'
+import {buildNetwork,optimize} from '../model.js'
 import data from '../bengaluru.json' with {type:'json'}
 import {initial,simulate} from '../model.js'
 const net=buildNetwork(data)

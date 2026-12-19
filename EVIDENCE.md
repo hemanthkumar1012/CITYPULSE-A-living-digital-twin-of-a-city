@@ -26,6 +26,10 @@ Local Node v24.21.0 on Windows x64, two warmups and twenty measurements per task
 
 The session recorded gpt-6.3-astra with medium effort for implementation and this iteration. Codex handled the design, implementation and interpretation. Deterministic code handled enumeration, data reduction, route checks and timing. No cross-model comparison or manual effort change is claimed.
 
+### Changes after Codex review
+
+The [review](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/pull/1) raised two issues on the first implementation. The release now keeps both interfaces in main.js, template markup in index.html, scoped styles in style.css and routing in model.js. It still loads the Bengaluru data only when requested. The browser suite moved into test/browser.test.js under Node's test runner. CI installs Chromium before npm test so it runs alongside the 16 model tests.
+
 ## Original Port Azure release
 
 | Stage | Evidence |

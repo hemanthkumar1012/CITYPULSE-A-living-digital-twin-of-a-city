@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import data from '../bengaluru.json' with {type:'json'}
-import {buildNetwork,distances,graphOf,evaluate,optimize} from '../lab-model.js'
+import {buildNetwork,distances,graphOf,evaluate,optimize} from '../model.js'
 
 const net=buildNetwork(data)
 test('shortest path uses indirect routes and preserves unreachable nodes',()=>{

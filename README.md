@@ -12,6 +12,8 @@ With Node 24 run `npm ci`, `npm test`, `npm run build` and `npm run bench`. For 
 
 ## Port Azure simulation
 
+The default Node test run discovers the browser suite. Run the build first to refresh the production preview. Without Chromium it reports an explicit skip locally. CI installs Chromium, then runs all 17 tests and treats a missing browser as a failure. To use a locally installed Edge browser in PowerShell, set `$env:BROWSER_CHANNEL='msedge'`.
+
 [Open the simulator](https://citypulse-port-azure-hk.vercel.app/) · [Try a saved morning scenario](https://citypulse-port-azure-hk.vercel.app/#480.closed-111.metro-62.health-72)
 
 What happens when the busiest crossing closes? Spend a fictional $100M on a plan for 2,400 simulated residents. Compare travel times, access to emergency care, pollution and utility demand at the same time of day.
