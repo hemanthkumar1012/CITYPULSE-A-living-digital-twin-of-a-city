@@ -1,5 +1,5 @@
-import {simulate,initial} from './model.js'
+import {simulate,initial,regionalBase,spend} from './model.js'
 self.onmessage=({data:{plan,hour,key}})=>{
-  const base=simulate(initial,hour)
-  self.postMessage({base,current:simulate(plan,hour),key})
+  const base=simulate(plan.regional?{...regionalBase,weather:plan.weather}:initial,hour)
+  self.postMessage({base,current:spend(plan)?simulate(plan,hour):base,key})
 }

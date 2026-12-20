@@ -1,5 +1,18 @@
 # CityPulse · Port Azure
 
+## Regional planning studio
+
+[Open the region](https://citypulse-port-azure-hk.vercel.app/) or [replay a storm scenario](https://citypulse-port-azure-hk.vercel.app/#r.storm.480.closed-1367.health-1425). The new default covers 16 districts, 38,400 fictional residents, 1,600 intersections, 3,088 roads and eight bridges. Spend up to $400M.
+
+![Regional simulation](region.jpg)
+
+1. At 08:00 open **16 districts**. Rank by access and add the proposed hospital at Airport. Compare ten-minute hospital coverage before and after. Select any district to fly there or download district results as CSV.
+2. Switch to Rain or Storm. Road travel time multipliers are 1.3 and 1.7 respectively. Compare uses the same weather and time for both plans.
+3. Open **Day study** to inspect 24 hourly snapshots across eight measures. Pick an hour to pause there or download the paired data. Vercel serves the study at `/api/day`. Static previews and service failures use a browser worker.
+4. Use **Plans** to save up to 25 named scenarios in this browser. Clearing site storage removes them. Use Compare to share the plan across browsers. Classic and Bengaluru links still work.
+
+The regional model groups simulated residents at each junction and routes them to eight employment centers. A second shortest-path pass accounts for first-pass road loads. Ambulance routes start from all hospitals and exclude rail. Regional metro links include three minutes for boarding. Trees halve the adjacent pollution contribution. These synthetic assumptions support experiments only.
+
 ## Resilience experiment
 
 [Trace a street closure](<https://citypulse-port-azure-hk.vercel.app/?lab&count=2&speed=18&goal=robust&sites=HI&point=100&road=2194>) or [optimize for a hub outage](<https://citypulse-port-azure-hk.vercel.app/?lab&goal=robust>). In the closure replay, reopen road 2194 and compare point 100 before and after. Click the map or use the point selector to draw a route. Close a different link with the map or road list. Only one street can be closed at a time.
@@ -24,7 +37,7 @@ The default Node test run discovers the browser suite. Run the build first to re
 
 [Open the simulator](https://citypulse-port-azure-hk.vercel.app/) · [Try a saved morning scenario](https://citypulse-port-azure-hk.vercel.app/#480.closed-111.metro-62.health-72)
 
-What happens when the busiest crossing closes? Spend a fictional $100M on a plan for 2,400 simulated residents. Compare travel times, access to emergency care, pollution and utility demand at the same time of day.
+In [Classic](https://citypulse-port-azure-hk.vercel.app/#480), spend a fictional $100M on a plan for 2,400 simulated residents. Compare travel times, access to emergency care, pollution and utility demand at the same time of day.
 
 ## Try it in a minute
 
@@ -45,7 +58,7 @@ npm run dev
 
 Open the local URL printed by Vite. For production, run `npm run build` and serve `dist/` over HTTP. No API keys, account or database required. Vercel uses the Vite preset. This release was deployed directly from the application files.
 
-## Model and limits
+## Classic model and limits
 
 The fictional street network has 121 intersections and three river crossings. A seeded generator assigns home, work and trip thresholds. Demand peaks at 08:30 and 17:30. A Web Worker recomputes quarter-hour snapshots with three rounds of congestion-weighted Dijkstra routing. Metro travel includes a fixed two-minute boarding cost and direct links between stations. Traffic animations sample route loads. The buildings are illustrative.
 

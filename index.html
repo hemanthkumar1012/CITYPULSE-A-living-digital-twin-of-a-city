@@ -8,7 +8,7 @@
 <body class="port">
 <template id="lab-view">
 <header><a class="brand" href="./"><svg viewBox="0 0 32 32"><path d="M3 16H10L13 6L19 26L22 16H29" fill="none" stroke="white" stroke-width="2"/></svg>CityPulse</a>
-<a href="./">← 3D city</a><button id="copy">Copy plan link</button></header>
+<a href="./">← 3D city</a><button id="library">Plans</button><button id="copy">Copy plan link</button></header>
 <main>
 <section>
 <small>ACCESS LAB &nbsp; / &nbsp; BENGALURU</small>
@@ -77,12 +77,24 @@
   <button data-layer="access"><i data-lucide="ambulance"></i>Access</button>
 </div>
 <div id="legend" hidden>Low <em></em> High</div>
+<nav id="studio" aria-label="Simulation studio">
+  <button id="forecast" title="24-hour analysis"><i data-lucide="chart-no-axes-combined"></i><span>Day study</span></button>
+  <button id="library" title="Saved plans"><i data-lucide="folder-open"></i><span>Plans</span></button>
+  <button id="lighting" title="Toggle day and night" aria-pressed="false"><i data-lucide="moon"></i><span>Night</span></button>
+  <button id="orbit" title="Orbit camera" aria-pressed="false"><i data-lucide="orbit"></i><span>Orbit</span></button>
+</nav>
 <div id="camera">
   <button data-cam="home" title="Recenter"><i data-lucide="locate-fixed"></i></button>
   <button data-cam="rotate" title="Rotate"><i data-lucide="rotate-3d"></i></button>
   <button data-cam="plus" title="Zoom in"><i data-lucide="plus"></i></button>
   <button data-cam="minus" title="Zoom out"><i data-lucide="minus"></i></button>
 </div>
+<div id="rain" aria-hidden="true"></div>
+<nav id="regionbar" aria-label="Choose region">
+  <button id="districts" disabled>16 districts</button>
+  <select id="weather" aria-label="Road weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="storm">Storm</option></select>
+  <a href="#480">Classic</a>
+</nav>
 <div id="toast" role="status" hidden></div>
 <footer>
  <button id="play" title="Play or pause"><i data-lucide="pause"></i></button>

@@ -8,12 +8,14 @@ for(let i=0;i<nodes.length;i++){
 export const initial={closed:[],metro:[id(3,6),id(7,3)],health:[id(4,3)],parks:[]}
 export const cost={closed:2,metro:25,health:30,parks:8}
 export function spend(plan){
-  return Object.keys(cost).reduce((v,k)=>v+cost[k]*(plan[k].length-initial[k].length),0)
+  const seed=plan.regional?regionalBase:initial
+  return Object.keys(cost).reduce((v,k)=>v+cost[k]*(plan[k].length-seed[k].length),0)
 }
 export function edit(plan,tool,i){
-  if(!Object.hasOwn(cost,tool)||!Number.isInteger(i)||!(tool==='closed'?roads:nodes)[i])return 'Choose a valid site'
+  const network=plan.regional?region():{nodes,roads}
+  if(!Object.hasOwn(cost,tool)||!Number.isInteger(i)||!(tool==='closed'?network.roads:network.nodes)[i])return 'Choose a valid site'
   if(tool==='closed' ? plan.closed.includes(i) : ['metro','health','parks'].some(k=>plan[k].includes(i)))return 'Site already in use'
-  if(spend(plan)+cost[tool]>100)return 'Budget exceeded. Undo an edit first.'
+  if(spend(plan)+cost[tool]>(plan.regional?400:100))return 'Budget exceeded. Undo an edit first.'
   return {...plan,[tool]:[...plan[tool],i]}
 }
 export function rng(seed){
@@ -43,6 +45,7 @@ function routes(graph){
   })
 }
 export function simulate(plan,hour){
+  if(plan.regional)return regionSimulation(plan,hour)
   const peak=Math.exp(-(((hour-8.5)/2)**2))+Math.exp(-(((hour-17.5)/2.5)**2))
   const trips=residents.filter(([a,b,p])=>a!==b && p<.15+.54*peak)
   let load=roads.map(()=>0),times,rail,road,minutes,blocked,graph
@@ -94,13 +97,56 @@ export function simulate(plan,hour){
 }
 
 export function encode(plan,minute){
-  const entries=Object.keys(cost).flatMap(k=>plan[k].slice(initial[k].length).map(i=>k+'-'+i))
-  return [minute,...entries].join('.')
+  const seed=plan.regional?regionalBase:initial
+  const entries=Object.keys(cost).flatMap(k=>plan[k].slice(seed[k].length).map(i=>k+'-'+i))
+  return (plan.regional?'r.'+plan.weather+'.':'')+[minute,...entries].join('.')
+}
+
+// The initial network never changes, so reuse its deterministic hourly samples.
+const dayCache=new Map()
+export function dayProfile(plan){
+  const basePlan=plan.regional?{...regionalBase,weather:plan.weather}:initial
+  const id=plan.weather||'classic'
+  if(!dayCache.has(id))dayCache.set(id,[])
+  const dayBase=dayCache.get(id)
+  function sample(p,h){
+    const {metrics,blocked,trips}=simulate(p,h)
+    return {...metrics,blocked,trips}
+  }
+  const pristine=spend(plan)===0
+  return Array.from({length:24},(_,h)=>{
+    const base=dayBase[h]??=sample(basePlan,h)
+    return {hour:h,base,current:pristine?base:sample(plan,h)}
+  })
+}
+
+export function validDay(rows){
+  return Array.isArray(rows)&&rows.length===24&&rows.every((r,h)=>r?.hour===h&&
+    [r.base,r.current].every(m=>['travel','access','transit','air','water','power','trips','blocked'].every(k=>
+      Number.isFinite(m?.[k])&&m[k]>=0)))
+}
+
+export function savedPlans(raw){
+  try{
+    const list=JSON.parse(raw)
+    if(!Array.isArray(list))return []
+    return list.filter(item=>typeof item?.name==='string'&&item.name.length<=50&&
+      typeof item.link==='string'&&item.link.length<=3200&&
+      ((item.link.startsWith('#')&&decode(item.link.slice(1)))||
+      /^\?lab(?:[=&][A-Za-z0-9%&=+-]*)?$/.test(item.link))).slice(0,25)
+  }catch{return []}
 }
 export function decode(code){
-  const [start,...steps]=code.split('.')
-  if(!/^\d{1,4}$/.test(start)||+start>=1440||steps.length>50)return null
+  if(typeof code!=='string'||code.length>3100)return null
   let plan=initial
+  if(code.startsWith('r.')){
+    const match=/^r\.(clear|rain|storm)\./.exec(code)
+    if(!match)return null
+    plan={...regionalBase,weather:match[1]}
+    code=code.slice(match[0].length)
+  }
+  const [start,...steps]=code.split('.')
+  if(!/^\d{1,4}$/.test(start)||+start>=1440||steps.length>(plan.regional?200:50))return null
   const history=[]
   for(const step of steps){
     if(!/^[a-z]+-\d+$/.test(step))return null
@@ -124,7 +170,7 @@ export function graphOf({points,links}){
   return g
 }
 
-export function distances(g,root,previous){
+export function distances(g,root,previous,edge){
   const d=new Float64Array(g.length).fill(Infinity)
   d[root]=0
   const heap=[[0,root]]
@@ -141,11 +187,12 @@ export function distances(g,root,previous){
       heap[i]=tail
     }
     if(cost!==d[u])continue
-    for(const [v,len] of g[u]){
+    for(const [v,len,index] of g[u]){
       const x=cost+len
       if(x>=d[v])continue
       d[v]=x
       if(previous)previous[v]=u
+      if(edge)edge[v]=index
       let j=heap.length
       while(j>0 && heap[(j-1)>>1][0]>x){
         heap[j]=heap[(j-1)>>1];j=(j-1)>>1
@@ -154,6 +201,116 @@ export function distances(g,root,previous){
     }
   }
   return d
+}
+
+// The regional grid has its own identifiers. Legacy Port Azure links stay unscaled.
+export const districts=['Northpoint','Juniper Hills','Observatory','Eastgate','Westhaven','Old Port','Civic Centre','Foundry','Brookfield','Canal District','Marina','Orchard','Airport','Southbank','Harbor South','Lakeside']
+let world
+export function region(){
+  if(world)return world
+  const points=Array.from({length:1600},(_,i)=>({
+    x:(i%40-19)*10,z:(Math.floor(i/40)-19)*10,district:Math.floor(i/400)*4+Math.floor(i%40/10)
+  }))
+  const links=[]
+  for(let i=0;i<1600;i++){
+    if(i%40!==39&&(i%40!==19||Math.floor(i/40)%5===2))links.push([i,i+1])
+    if(i<1560)links.push([i,i+40])
+  }
+  const sites=districts.map((_,i)=>(Math.floor(i/4)*10+5)*40+i%4*10+5)
+  const random=rng(382)
+  const demand=points.map(()=>Array.from({length:24},random))
+  world={nodes:points,roads:links,sites,demand}
+  return world
+}
+
+export const regionalBase={regional:true,weather:'clear',closed:[],metro:[205,626,983,1434],
+  health:[210,232,613,984,1029,1391],parks:[]}
+
+export function regionSimulation(plan,hour){
+  const {nodes,roads,sites,demand}=region()
+  const weather={clear:1,rain:1.3,storm:1.7}[plan.weather]
+  const peak=Math.exp(-(((hour-8.5)/2)**2))+Math.exp(-(((hour-17.5)/2.5)**2))
+  const zones=districts.map((name,i)=>({name,center:sites[i],trips:0,minutes:0,blocked:0,covered:0,rail:0,exposure:0}))
+  const jobs=[0,3,5,6,9,11,12,14].map(i=>sites[i])
+  const active=demand.map(group=>group.reduce((sum,p)=>sum+(p<.12+.55*peak?1:0),0))
+  let load=roads.map(()=>0),dispatch,response,trips,blocked,rail,minutes
+  const closed=new Set(plan.closed)
+  for(let pass=0;pass<2;pass++){
+    const graph=nodes.map(()=>[])
+    roads.forEach(([a,b],i)=>{
+      if(closed.has(i))return
+      const t=1.24*weather*(1+Math.min(2,(load[i]/620)**2))
+      graph[a].push([b,t,i]);graph[b].push([a,t,i])
+    })
+    if(pass===1){
+      // A virtual source connects to all hospitals. Never use metro for an ambulance.
+      const previous=[]
+      const g=graph.concat([plan.health.map(i=>[i,0])])
+      response=Array.from(distances(g,nodes.length,previous)).slice(0,-1).map(t=>1+.72*t)
+      dispatch=nodes.map((_,i)=>{
+        if(!Number.isFinite(response[i]))return []
+        const path=[i]
+        while(previous[i]!==nodes.length){i=previous[i];path.push(i)}
+        return path.reverse()
+      })
+    }
+    for(const a of plan.metro)for(const b of plan.metro)if(a!==b){
+      graph[a].push([b,3+Math.hypot(nodes[a].x-nodes[b].x,nodes[a].z-nodes[b].z)*.032,-1])
+    }
+    const tables=jobs.map(job=>{
+      const prev=[],edge=[]
+      const time=distances(graph,job,prev,edge)
+      return {time,prev,edge}
+    })
+    trips=blocked=rail=minutes=0
+    const next=roads.map(()=>0)
+    nodes.forEach((node,i)=>{
+      const zone=zones[node.district]
+      if(pass&&response[i]<=10)zone.covered+=24
+      const n=active[i]
+      // Group residents by common origin and destination to reuse shortest paths.
+      const local=Math.floor(node.district/4)*2+(node.district%4>=2?1:0)
+      for(const [dest,count] of [[local,Math.ceil(n*.6)],[(i*17+3)%8,Math.floor(n*.4)]]){
+        if(!count||i===jobs[dest])continue
+        const {time,prev,edge}=tables[dest]
+        trips+=count
+        if(pass)zone.trips+=count
+        if(!Number.isFinite(time[i])){
+          blocked+=count
+          if(pass)zone.blocked+=count
+          continue
+        }
+        let train=false
+        for(let u=i;prev[u]!==undefined;u=prev[u]){
+          if(edge[u]===-1)train=true
+          else next[edge[u]]+=count
+        }
+        if(train){rail+=count;if(pass)zone.rail+=count}
+        minutes+=time[i]*count
+        if(pass)zone.minutes+=time[i]*count
+      }
+    })
+    load=next
+  }
+  const trees=new Set(plan.parks)
+  const emissions=load.map((v,i)=>{
+    const [a,b]=roads[i]
+    const e=v*(1+Math.min(4,(v/620)**2))*.022*(trees.has(a)||trees.has(b)?.5:1)
+    for(const k of [a,b])zones[nodes[k].district].exposure+=e/2
+    return e
+  })
+  const covered=zones.reduce((a,v)=>a+v.covered,0)
+  for(const zone of zones){
+    zone.access=100*zone.covered/2400
+    zone.travel=zone.minutes/Math.max(1,zone.trips-zone.blocked)
+    zone.transit=100*zone.rail/Math.max(1,zone.trips)
+  }
+  return {zones,load,response,dispatch,emissions,blocked,trips,metrics:{
+    travel:minutes/Math.max(1,trips-blocked),access:100*covered/38400,
+    transit:100*rail/Math.max(1,trips),air:emissions.reduce((a,b)=>a+b,0)/100,
+    water:38400*(4+peak*3)+plan.parks.length*110+plan.health.length*290,
+    power:38400*(.32+peak*.18)+plan.metro.length*75+plan.health.length*140
+  }}
 }
 
 export function buildNetwork(data){
