@@ -1,5 +1,13 @@
 # CityPulse · Port Azure
 
+## Resilience experiment
+
+[Trace a street closure](<https://citypulse-port-azure-hk.vercel.app/?lab&count=2&speed=18&goal=robust&sites=HI&point=100&road=2194>) or [optimize for a hub outage](<https://citypulse-port-azure-hk.vercel.app/?lab&goal=robust>). In the closure replay, reopen road 2194 and compare point 100 before and after. Click the map or use the point selector to draw a route. Close a different link with the map or road list. Only one street can be closed at a time.
+
+**Compare resilience** lists plans where improving normal coverage requires a trade-off in worst-case coverage. Both metrics count synthetic demand points within five modeled minutes. Select a row to apply the sites. Switch a hub off to inspect its effect. **Export CSV** downloads all single-outage counts for the current sites and road at 12, 18 and 24 km/h. Copy plan link preserves the selected demand point, outage and closure.
+
+The robust objective maximizes the smallest coverage count after any single hub failure, including loss of the base. Backup counts points with at least two hubs within five minutes. A new search restores all hubs and retains the selected street closure. The Base column assumes M is online with the same street conditions. The engine does not predict outage probability, actual travel times or emergency service capacity.
+
 ## Bengaluru Access Lab
 
 [Open the lab](https://citypulse-port-azure-hk.vercel.app/?lab) to test where new service hubs could reach more people. Click letters to build a manual plan or choose a target and press **Find best sites**. Compare the five-minute count with the slowest tenth of trips (P90). Copy a link to replay your plan.
@@ -12,7 +20,7 @@ With Node 24 run `npm ci`, `npm test`, `npm run build` and `npm run bench`. For 
 
 ## Port Azure simulation
 
-The default Node test run discovers the browser suite. Run the build first to refresh the production preview. Without Chromium it reports an explicit skip locally. CI installs Chromium, then runs all 17 tests and treats a missing browser as a failure. To use a locally installed Edge browser in PowerShell, set `$env:BROWSER_CHANNEL='msedge'`.
+The default Node test run discovers the browser suite. Run the build first to refresh the production preview. Without Chromium it reports an explicit skip locally. CI installs Chromium, then runs the full suite and treats a missing browser as a failure. To use a locally installed Edge browser in PowerShell, set `$env:BROWSER_CHANNEL='msedge'`.
 
 [Open the simulator](https://citypulse-port-azure-hk.vercel.app/) · [Try a saved morning scenario](https://citypulse-port-azure-hk.vercel.app/#480.closed-111.metro-62.health-72)
 

@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter/index.css'
 import './style.css'
 import {createIcons,Activity,MapPin,CircleHelp,Undo2,RotateCcw,Columns2,ArrowUpRight,Boxes,Car,Wind,Ambulance,LocateFixed,Rotate3d,Plus,Minus,Pause,Play,X,MousePointer2,Construction,TrainFront,Hospital,Trees,Clock3} from 'lucide'
-import {initial,spend,edit,cost,roads,encode,decode,buildNetwork,evaluate,optimize} from './model.js'
+import {initial,spend,edit,cost,roads,encode,decode,buildNetwork,evaluate,optimize,outageCoverage,withoutRoad,nearestRoad,report,traceService} from './model.js'
 
 if(new URLSearchParams(location.search).has('lab')){
   import('./bengaluru.json').then(({default:data})=>startLab(data))
@@ -154,7 +154,8 @@ function startCity(city){
 }
 
 function startLab(data){
-  const net=buildNetwork(data)
+  const original=buildNetwork(data)
+  let net=original,road=null,offline=-1,blocking=false
   const $=s=>document.querySelector(s)
   const url=new URL(location.href)
   const params=url.searchParams
@@ -166,7 +167,7 @@ function startLab(data){
   for(const key of ['count','speed','goal']){
     const el=$('#'+key)
     if([...el.options].some(opt=>opt.value===params.get(key)))el.value=params.get(key)
-    el.onchange=()=>{chosen=chosen.slice(0,+$('#count').value);render()}
+    el.onchange=()=>{chosen=chosen.slice(0,+$('#count').value);offline=-1;render()}
   }
   const point=i=>data.points[i].join(' ')
   const streets=['','']
@@ -191,6 +192,7 @@ function startLab(data){
       if(chosen.includes(i))chosen=chosen.filter(k=>k!==i)
       else if(chosen.length<+$('#count').value)chosen.push(i)
       else {$('#status').textContent='Remove a selected site to make room.';return}
+      offline=-1
       render()
     }
     map.append(b)
@@ -198,38 +200,168 @@ function startLab(data){
   })
   function render(tested=0){
     const speed=+$('#speed').value
-    const old=evaluate(net,[],speed),plan=evaluate(net,chosen,speed)
+    const old=evaluate(net,[],speed),plan=evaluate(net,chosen,speed,offline)
+    const outage=outageCoverage(net,chosen,speed)
+    const minutes=x=>Number.isFinite(x)?x.toFixed(2)+' min':'Unreachable'
     const pct=a=>(a.within*100/144).toFixed(1)+'%'
-    let label=chosen.map(i=>letters[i]).join(' + ')||'Base only'
-    $('#results').innerHTML=`<div id="status">${tested?'Best of '+tested.toLocaleString('en-US')+' plans':'Selected sites'} <b>${label}</b></div>
+    const label=chosen.map(i=>letters[i]).join(' + ')||'Base only'
+    const caption=offline>=0?'Hub '+letters[offline]+' offline':tested?'Best of '+tested.toLocaleString('en-US')+' plans':'Selected sites'
+    $('#results').innerHTML=`<div id="status">${caption} <b>${label}</b></div>
       <h2>${pct(plan)} <span>within five minutes</span></h2>
       <div class="bar"><div style="width:${pct(plan)}"></div></div>
       <table><thead><tr><th>Measure</th><th>Base</th><th>Plan</th></tr></thead>
       <tbody><tr><td>Points served in 5 min</td><td>${old.within}</td><td>${plan.within}</td></tr>
-      <tr><td>Mean time</td><td>${old.mean.toFixed(2)} min</td><td>${plan.mean.toFixed(2)} min</td></tr>
-      <tr><td>P90 time</td><td>${old.p90.toFixed(2)} min</td><td>${plan.p90.toFixed(2)} min</td></tr></tbody></table>`
+      <tr><td>Mean time</td><td>${minutes(old.mean)}</td><td>${minutes(plan.mean)}</td></tr>
+      <tr><td>P90 time</td><td>${minutes(old.p90)}</td><td>${minutes(plan.p90)}</td></tr></tbody></table>
+      <div class="backup"><span><b>${outage.backup}</b> with backup</span><span><b>${outage.worst}</b> worst outage</span></div>`
     svg.querySelector('g').innerHTML=net.demand.map((v,i)=>{
       const [x,y]=data.points[v]
       return plan.times[i]<=5?'<circle cx="'+x+'" cy="'+y+'" r="20" fill="#57ebc4"/>':
         '<path d="M'+x+' '+y+'m0 -22l22 22 -22 22 -22 -22Z" fill="#ffc268"/>'
     }).join('')
-    pins.forEach((p,i)=>p.setAttribute('aria-pressed',String(chosen.includes(i))))
+    pins.forEach((p,i)=>{
+      p.setAttribute('aria-pressed',String(chosen.includes(i)))
+      p.classList.toggle('failed',i===offline)
+    })
+    drawStress(outage)
+    drawTrace()
     $('#copy').textContent='Copy plan link'
     for(const k of ['count','speed','goal'])params.set(k,$('#'+k).value)
     params.set('sites',chosen.map(i=>letters[i]).join(''))
+    if(road===null)params.delete('road')
+    else params.set('road',road)
+    if(offline<0)params.delete('off')
+    else params.set('off',letters[offline])
     window.history.replaceState(null,'',url)
   }
   function solve(){
     const result=optimize(net,+$('#count').value,+$('#speed').value,$('#goal').value)
     chosen=result.chosen
+    offline=-1
     render(result.tested)
   }
   $('#run').onclick=solve
-  $('#clear').onclick=()=>{chosen=[];render()}
+  $('#clear').onclick=()=>{chosen=[];offline=-1;setRoad(null);render()}
   $('#copy').onclick=async()=>{
     try{await navigator.clipboard.writeText(location.href);$('#copy').textContent='Link copied'}
     catch{prompt('Copy plan URL',location.href)}
   }
+  const block=$('#block'),notice=$('#notice'),destination=$('#destination')
+  net.demand.forEach((v,i)=>destination.add(new Option('Point '+(i+1),i+1)))
+  if([...destination.options].some(o=>o.value===params.get('point')))destination.value=params.get('point')
+  destination.onchange=()=>render()
+  function drawTrace(){
+    svg.querySelector('.route')?.remove()
+    const result=$('#route-result')
+    const index=+destination.value-1
+    if(index<0){
+      params.delete('point')
+      result.textContent='Select a point to inspect its route'
+      return
+    }
+    params.set('point',index+1)
+    const trace=traceService(net,chosen,+$('#speed').value,offline,index)
+    result.textContent=trace?'Hub '+letters[trace.hub]+' · '+Math.round(trace.metres)+' m · '+trace.minutes.toFixed(2)+' min':'No reachable hub'
+    const [x,y]=data.points[net.demand[index]]
+    const path=trace?'M'+trace.route.map(point).join('L'):''
+    svg.insertAdjacentHTML('beforeend',`<g class="route" fill="none" stroke-linejoin="round">
+      <path d="${path}" stroke="#0c2936" stroke-width="38"/>
+      <path d="${path}" stroke="#f9fcff" stroke-width="22"/>
+      <path d="${path}" stroke="#2776ed" stroke-width="13" stroke-dasharray="34 18"/>
+      <circle cx="${x}" cy="${y}" r="43" stroke="white" stroke-width="14"/></g>`)
+  }
+  function setRoad(id){
+    road=id
+    net=id===null?original:withoutRoad(data,original,id)
+    blocking=false
+    const line=data.links[id]
+    svg.querySelector('.closure')?.remove()
+    if(line){
+      const [a,b]=line
+      const [x,y]=data.points[a], [u,v]=data.points[b]
+      svg.insertAdjacentHTML('beforeend',`<g class="closure"><path stroke="#ff5959" stroke-width="34" stroke-linecap="round" d="M${point(a)}L${point(b)}"/><circle cx="${(x+u)/2}" cy="${(y+v)/2}" r="48" stroke="#fff" stroke-width="10" fill="#dc2727"/><path d="M${(x+u)/2-31} ${(y+v)/2}h62" stroke="white" stroke-width="14"/></g>`)
+    }
+  }
+  function drawStress(outage){
+    block.textContent=road!==null?'Reopen road':blocking?'Cancel':'Close a road'
+    map.classList.toggle('blocking',blocking)
+    block.setAttribute('aria-pressed',String(blocking||road!==null))
+    notice.textContent=road!==null?'Segment '+road+' closed · routes recalculated':blocking?'Select a street on the map or choose a segment below.':''
+    if(blocking){
+      const select=document.createElement('select')
+      select.setAttribute('aria-label','Road segment')
+      select.add(new Option('Choose a segment',''))
+      data.links.forEach((_,i)=>select.add(new Option('Segment '+i,i)))
+      select.onchange=()=>{if(select.value){setRoad(+select.value);render();block.focus()}}
+      notice.append(select)
+    }
+    const buttons=[{hub:-1,served:outage.served},...outage.cases]
+    $('#cases').replaceChildren(...buttons.map(({hub,served})=>{
+      const b=document.createElement('button')
+      b.textContent=(hub<0?'All online':letters[hub]+' off')+' · '+served
+      b.setAttribute('aria-pressed',String(offline===hub))
+      b.onclick=()=>{
+        offline=hub
+        render()
+        $('#cases [aria-pressed="true"]').focus({preventScroll:true})
+      }
+      return b
+    }))
+  }
+  block.onclick=()=>{
+    if(road!==null)setRoad(null)
+    else blocking=!blocking
+    render()
+  }
+  svg.onclick=e=>{
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())
+    if(!blocking){
+      let distance=Infinity
+      net.demand.forEach((id,i)=>{
+        const [x,y]=data.points[id],d=Math.hypot(x-p.x,y-p.y)
+        if(d<distance){distance=d;destination.value=String(i+1)}
+      })
+      render()
+      return
+    }
+    const index=nearestRoad(data,p.x,p.y)
+    if(index<0){notice.firstChild.textContent='Click closer to a street.';return}
+    setRoad(index);render()
+  }
+  $('#export').onclick=()=>{
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([report(net,chosen,road)],{type:'text/csv'}))
+    a.download='citypulse-outages.csv'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
+  const dialog=$('#lab-report')
+  $('#dismiss').onclick=()=>dialog.close()
+  $('#stress').onclick=()=>{
+    const count=+$('#count').value,speed=+$('#speed').value
+    const {choices,tested}=optimize(net,count,speed,'robust')
+    const current=outageCoverage(net,chosen,speed)
+    const container=$('#compare-plans')
+    container.innerHTML=`<p>${tested.toLocaleString('en-US')} plans at ${speed} km/h · ${road===null?'All streets open':'Segment '+road+' closed'}. Each bar counts points served within five minutes out of 144.</p>
+      <div class="key"><span>All online</span><span>Worst single outage</span></div>`
+    const list=[{chosen,...current},...choices]
+    list.forEach(({chosen:ids,served,worst},i)=>{
+      const btn=document.createElement('button')
+      btn.className='alternative'
+      const name=ids.map(id=>letters[id]).join(' + ')||'M'
+      const bar=n=>'<span class="track"><i style="width:'+100*n/144+'%"></i><b>'+n+'</b></span>'
+      btn.innerHTML='<span>'+name+'<small>'+(i?'Use plan':'Current')+'</small></span><span>'+bar(served)+bar(worst)+'</span>'
+      btn.setAttribute('aria-description',served+' online, '+worst+' in worst outage')
+      btn.disabled=i===0
+      btn.onclick=()=>{chosen=ids;offline=-1;render();dialog.close()}
+      if(i===1)container.insertAdjacentHTML('beforeend','<p><b>Best trade-offs</b> · Select a plan to apply it.</p>')
+      container.append(btn)
+    })
+    dialog.showModal()
+  }
+  if(/^\d{1,4}$/.test(params.get('road'))&&data.links[+params.get('road')])setRoad(+params.get('road'))
+  const off=params.get('off')
+  if(off?.length===1&&[12,...chosen].includes(letters.indexOf(off)))offline=letters.indexOf(off)
   if(params.has('sites'))render()
   else solve()
 
