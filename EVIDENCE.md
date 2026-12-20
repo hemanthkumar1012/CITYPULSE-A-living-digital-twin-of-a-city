@@ -1,5 +1,13 @@
 # CityPulse development record
 
+## Regional release
+
+The brief asked for ten times the scale while keeping earlier experiments. Separate scenario IDs preserve the original 121 intersections. The regional model has 1,600 intersections and 16 times the population. It groups trips by destination to reuse shortest paths. The renderer batches geometry by neighborhood.
+
+At 08:00 in clear conditions, Airport starts with zero ten-minute hospital coverage. Adding a hospital at junction index 1405 raises regional coverage from 55.625% to 63.5%, reaching 3,024 additional synthetic residents. Storm conditions without edits reduce coverage to 20.625%. See [regression tests](test/region.test.js) and the [regional view](region.jpg).
+
+Release checks include a simulated forecast outage, a local worker fallback, a district intervention and undo, accessibility scans, shared scenarios, and the Bengaluru optimizer. The existing GitHub Actions workflow repeats the checks. Named plans stay in browser storage. The stateless forecast uses the encoded scenario without a user account.
+
 ## Resilience release
 
 The lab now traces shortest routes on the pinned street graph, recalculates after a segment closure, compares normal service against the worst single-hub outage and exports every hub/speed combination. A second implementation independently reroutes every pair with each of its hubs removed.

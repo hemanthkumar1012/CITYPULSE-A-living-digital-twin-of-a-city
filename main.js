@@ -1,17 +1,92 @@
 import '@fontsource-variable/inter/index.css'
 import './style.css'
-import {createIcons,Activity,MapPin,CircleHelp,Undo2,RotateCcw,Columns2,ArrowUpRight,Boxes,Car,Wind,Ambulance,LocateFixed,Rotate3d,Plus,Minus,Pause,Play,X,MousePointer2,Construction,TrainFront,Hospital,Trees,Clock3} from 'lucide'
+import {createIcons,Activity,MapPin,CircleHelp,Undo2,RotateCcw,Columns2,ArrowUpRight,Boxes,Car,Wind,Ambulance,LocateFixed,Rotate3d,Plus,Minus,Pause,Play,X,MousePointer2,Construction,TrainFront,Hospital,Trees,Clock3,Moon,Orbit,FolderOpen,ChartNoAxesCombined} from 'lucide'
+import {region,regionalBase,districts,validDay,savedPlans,simulate} from './model.js'
 import {initial,spend,edit,cost,roads,encode,decode,buildNetwork,evaluate,optimize,outageCoverage,withoutRoad,nearestRoad,report,traceService} from './model.js'
 
 if(new URLSearchParams(location.search).has('lab')){
-  import('./bengaluru.json').then(({default:data})=>startLab(data))
+  import('./bengaluru.json').then(({default:data})=>startLab(data)).catch(()=>unavailable(true))
 }else{
-  import('./city.js').then(({city})=>startCity(city))
+  import('./city.js').then(({city})=>startCity(city)).catch(error=>{console.error(error);unavailable(false)})
+}
+
+function unavailable(lab){
+  document.body.className='port'
+  document.body.innerHTML='<dialog><h1>CityPulse</h1><p>'+(lab?'The street data could not load.':'The 3D view needs WebGL 2. You can still run the Bengaluru lab.')+'</p><a href="'+(lab?'./':'?lab')+'">'+(lab?'Open 3D city':'Open Bengaluru Lab')+'</a><button>Retry</button></dialog>'
+  document.querySelector('button').onclick=()=>location.reload()
+  document.querySelector('dialog').showModal()
+}
+function library(openLink){
+  const storeKey='citypulse.plans.v1'
+  const dialog=document.createElement('dialog')
+  dialog.className='library'
+  dialog.setAttribute('aria-label','Plan library')
+  dialog.innerHTML=`<button class="close" aria-label="Close plans">×</button>
+    <small>PLAN LIBRARY</small><h2>Saved on this device</h2>
+    <form><input required maxlength="50" placeholder="Name this plan" aria-label="Plan name"><button>Save plan</button></form>
+    <p role="status"></p><div class="saves"></div>
+    <h3>Explore an example</h3><div class="examples"></div>`
+  document.body.append(dialog)
+  const status=dialog.querySelector('p')
+  const read=()=>{
+    try{return savedPlans(localStorage.getItem(storeKey))}
+    catch{status.textContent='Storage unavailable. Copy a plan link instead.';return []}
+  }
+  const write=items=>{
+    try{localStorage.setItem(storeKey,JSON.stringify(items));return true}
+    catch{status.textContent='Could not save. Check browser storage or copy a link.';return false}
+  }
+  function place(container,item,remove){
+    const row=document.createElement('div')
+    const a=document.createElement('a')
+    a.textContent=item.name
+    a.href='./'+item.link
+    a.onclick=()=>{dialog.close();if(a.href===location.href)location.reload()}
+    row.append(a)
+    if(remove){
+      const b=document.createElement('button')
+      b.textContent='Remove'
+      b.onclick=()=>{
+        if(write(read().filter(v=>v.name!==item.name))){refresh();status.textContent='Removed from this browser.'}
+      }
+      row.append(b)
+    }
+    container.append(row)
+  }
+  function refresh(){
+    const list=dialog.querySelector('.saves')
+    const items=read()
+    list.replaceChildren()
+    if(!items.length)list.textContent='Your saved plans will appear here.'
+    for(const item of items)place(list,item,true)
+  }
+  const examples=[
+    ['Regional storm drill','#r.storm.480.closed-1367.health-1425'],
+    ['Morning bridge closure','#480.closed-111.metro-62.health-72'],
+    ['Evening commute','#1080.metro-62'],
+    ['Bengaluru • Street detour','?lab&goal=robust&sites=HI&point=100&road=2194'],
+    ['Bengaluru • Hub failure','?lab&goal=robust&sites=GJ&off=G&point=100']
+  ]
+  for(const [name,link] of examples)place(dialog.querySelector('.examples'),{name,link})
+  dialog.querySelector('.close').onclick=()=>dialog.close()
+  dialog.querySelector('form').onsubmit=e=>{
+    e.preventDefault()
+    const input=dialog.querySelector('input')
+    const name=input.value.trim(),link=openLink()
+    const next=read()
+    if(!name||next.some(x=>x.name===name)){status.textContent='Choose a unique plan name.';return}
+    if(next.length>=25){status.textContent='Remove a saved plan to make room.';return}
+    if(!savedPlans(JSON.stringify([{name,link}])).length){status.textContent='This URL cannot be saved. Reopen the app and retry.';return}
+    if(write([{name,link},...next])){
+      refresh();input.value='';status.textContent='Saved in this browser.'
+    }
+  }
+  document.querySelector('#library').onclick=()=>{status.textContent='';refresh();dialog.showModal()}
 }
 
 function startCity(city){
   const $=s=>document.querySelector(s)
-  const icons=()=>createIcons({icons:{Activity,MapPin,CircleHelp,Undo2,RotateCcw,Columns2,ArrowUpRight,Boxes,Car,Wind,Ambulance,LocateFixed,Rotate3d,Plus,Minus,Pause,Play,X,MousePointer2,Construction,TrainFront,Hospital,Trees,Clock3}})
+  const icons=()=>createIcons({icons:{Activity,MapPin,CircleHelp,Undo2,RotateCcw,Columns2,ArrowUpRight,Boxes,Car,Wind,Ambulance,LocateFixed,Rotate3d,Plus,Minus,Pause,Play,X,MousePointer2,Construction,TrainFront,Hospital,Trees,Clock3,Moon,Orbit,FolderOpen,ChartNoAxesCombined}})
   const tools={
     inspect:['Inspect','mouse-pointer-2','#008271'],
     closed:['Close road','construction','#de6934'],
@@ -27,9 +102,24 @@ function startCity(city){
     water:['Water demand',null,null,' L/h',-1],
     power:['Power demand',null,null,' kW',-1]
   }
-  let plan=initial,tool='inspect',layer='city',current,base,key=0,minute=480,rate=1,timer
-  const history=[],worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
-  const map=city($('canvas'),pick)
+  const large=!location.hash||location.hash.startsWith('#r.')
+  const seed=large?regionalBase:initial,world=large?region():null,budget=large?400:100
+  $('progress').max=budget
+  if(large){
+    $('.place small').textContent='38,400 residents'
+    $('#weather').onchange=e=>{
+      history.push(plan)
+      plan={...plan,weather:e.target.value}
+      request()
+      say('Road time multiplier '+({clear:1,rain:1.3,storm:1.7}[plan.weather])+'x')
+    }
+    $('#districts').onclick=dashboard
+  }else $('#regionbar').innerHTML='<a href="./">Explore 16 districts</a>'
+  let plan=seed,tool='inspect',layer='city',current,base,key=0,minute=480,rate=1,timer
+  const history=[]
+  let worker
+  try{worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})}catch{}
+  const map=city($('canvas'),pick,world)
   function say(msg){
     clearTimeout(timer);$('#toast').textContent=msg;$('#toast').hidden=false
     timer=setTimeout(()=>$('#toast').hidden=true,3700)
@@ -42,16 +132,25 @@ function startCity(city){
   $('#help').onclick=()=>modal('Planning Port Azure',
     '<p>Drag to pan, scroll to zoom, or rotate with the map controls. Select a tool, then click a road segment or the nearest intersection. Try closing the central bridge.</p><p>Inspect a junction for a simulated ambulance response. Metro stations connect directly to each other. Trees reduce the local pollution score. Compare checks your plan against the original city at the same time.</p><p>The timeline cycles through a fictional weekday. Every 15 simulated minutes, residents choose routes based on travel times and congestion. Cars illustrate traffic volumes. Access measures residents within ten modeled minutes of hospital response. Pollution is a relative index. This is an educational model.</p>')
   function request(){
+    if(large){
+      $('#weather').value=plan.weather
+      $('#rain').className=plan.weather
+      $('#districts').disabled=true
+    }
     map.dispatch([])
-    $('#money').textContent='$'+(100-spend(plan))+'M'
-    $('progress').value=100-spend(plan)
+    $('#money').textContent='$'+(budget-spend(plan))+'M'
+    $('progress').value=budget-spend(plan)
     $('#undo').disabled=!history.length
     $('#compare').disabled=$('#details').disabled=true
-    worker.postMessage({plan,hour:Math.floor(minute/15)/4,key:++key})
+    const hour=Math.floor(minute/15)/4
+    key++
+    if(worker)worker.postMessage({plan,hour,key})
+    else apply({data:{base:simulate(large?{...seed,weather:plan.weather}:seed,hour),current:simulate(plan,hour),key}})
   }
   function fmt(n,k){return n.toFixed(k==='power'||k==='water'?0:1)+metrics[k][3]}
-  worker.onmessage=({data})=>{
+  function apply({data}){
     if(data.key!==key)return
+    if(large)$('#districts').disabled=false
     current=data.current;base=data.base
     map.update(plan,current,layer)
     $('#compare').disabled=$('#details').disabled=false
@@ -63,9 +162,58 @@ function startCity(city){
     icons()
     if(current.blocked)say(current.blocked+' trips disconnected. Compare for details.')
   }
+  if(worker){
+    worker.onmessage=apply
+    worker.onerror=()=>{worker?.terminate();worker=null;request()}
+  }
+  $('canvas').addEventListener('webglcontextlost',e=>{e.preventDefault();say('Graphics paused. Waiting for recovery…')})
+  $('canvas').addEventListener('webglcontextrestored',request)
+  function dashboard(){
+    orbiting(false)
+    const zones=current.zones
+    const priority=zones.filter(z=>z.access<100&&typeof edit(plan,'health',z.center)!=='string').sort((a,b)=>a.access-b.access)[0]
+    modal('District atlas','<small>38,400 RESIDENTS / '+plan.weather.toUpperCase()+' / '+$('#time').textContent+'</small>'+
+      '<p>Each district has 2,400 residents. Select a district to fly to its center. Access measures hospital response within ten minutes.</p>'+
+      '<select id="rank" aria-label="District ranking"><option value="access">Lowest access</option><option value="travel">Longest commute</option><option value="blocked">Most disconnected</option><option value="transit">Lowest metro share</option><option value="grid">Map order</option></select>'+
+      '<div id="atlas"></div><div id="invest"></div><button id="zonesCsv">Export district CSV</button>')
+    function fly(z){
+      $('dialog').close()
+      map.fly(z.center)
+      say(z.name+' / '+z.covered+' residents covered / '+z.blocked+' disconnected trips')
+    }
+    const rank=$('#rank')
+    rank.onchange=()=>{
+      const k=rank.value
+      const sorted=zones.slice()
+      if(k!=='grid')sorted.sort((a,b)=>(a[k]-b[k])*(k==='access'||k==='transit'?1:-1))
+      $('#atlas').replaceChildren()
+      for(const z of sorted){
+        const b=document.createElement('button')
+        b.innerHTML='<b>'+z.name+'</b><span>'+z.access.toFixed(0)+'% access</span><i style="--pct:'+z.access+'%"></i><small>'+z.travel.toFixed(1)+' min / '+z.transit.toFixed(0)+'% metro<br>'+z.blocked+' disconnected</small>'
+        b.onclick=()=>fly(z)
+        $('#atlas').append(b)
+      }
+    }
+    rank.onchange()
+    if(priority){
+      const b=document.createElement('button')
+      b.textContent='Add hospital in '+priority.name+' ($30M)'
+      b.disabled=spend(plan)+cost.health>budget
+      b.onclick=()=>{fly(priority);pick(priority.center,'health')}
+      $('#invest').append(b)
+    }
+    $('#zonesCsv').onclick=()=>{
+      const fields=['name','trips','blocked','access','travel','transit','covered']
+      const csv=[fields.join(','),...zones.map(z=>fields.map(k=>z[k]).join(','))]
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(new Blob([csv.join('\n')],{type:'text/csv'}))
+      a.download='districts.csv';a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+    }
+  }
   function compare(){
     const rows=Object.entries(metrics).map(([k,[name]])=>[name,fmt(base.metrics[k],k),fmt(current.metrics[k],k)])
-    rows.push(['Disconnected trips',base.blocked,current.blocked],['Budget left','$100M',$('#money').textContent])
+    rows.push(['Disconnected trips',base.blocked,current.blocked],['Budget left','$'+budget+'M',$('#money').textContent])
     modal('Scenario comparison','<p>Port Azure · '+$('#time').textContent+' · '+current.trips+' planned trips</p><table><tr><th>Metric</th><th>Original</th><th>Your plan</th></tr>'+
       rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table><p>Commute time excludes disconnected trips. Hospital access uses a ten-minute response threshold. Pollution is a relative score, lower is better.</p>')
   }
@@ -80,19 +228,19 @@ function startCity(city){
     }
     $('article').append(share)
   }
-  function pick(i){
+  function pick(i,action=tool){
     if(i===undefined)return say('Move closer to a road or intersection')
-    if(tool==='inspect'){
+    if(action==='inspect'){
       if(!current)return
       const t=current.response[i]
       map.dispatch(current.dispatch[i])
-      say('Junction '+(i+1)+' · Ambulance '+(isFinite(t)?t.toFixed(1)+' min':'unreachable')+' · '+roads.filter((r,n)=>r.includes(i)&&!plan.closed.includes(n)).length+' open roads')
+      say((large?districts[world.nodes[i].district]+' / ':'')+'Junction '+(i+1)+' · Ambulance '+(isFinite(t)?t.toFixed(1)+' min':'unreachable')+' · '+(world?.roads||roads).filter((r,n)=>r.includes(i)&&!plan.closed.includes(n)).length+' open roads')
       return
     }
-    const result=edit(plan,tool,i)
+    const result=edit(plan,action,i)
     if(typeof result==='string')return say(result)
     history.push(plan);plan=result;request()
-    say(['Road closed','Metro connected','Hospital opened','Trees planted'][Object.keys(cost).indexOf(tool)]+' · $'+cost[tool]+'M spent')
+    say(['Road closed','Metro connected','Hospital opened','Trees planted'][Object.keys(cost).indexOf(action)]+' · $'+cost[action]+'M spent')
   }
   for(const [k,[name,icon,c]] of Object.entries(tools)){
     const b=document.createElement('button')
@@ -108,9 +256,9 @@ function startCity(city){
   $('#undo').onclick=()=>{plan=history.pop();request();say('Last change undone')}
   $('#reset').onclick=()=>{
     if(history.length&&!confirm('Reset all planning changes?'))return
-    history.length=0;plan=initial;minute=480;clock();map.control('home');request();say('Baseline restored')
+    history.length=0;plan=seed;minute=480;nightOverride=null;orbiting(false);clock();map.control('home');request();say('Baseline restored')
   }
-  document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>map.control(b.dataset.cam))
+  document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>{orbiting(false);map.control(b.dataset.cam)})
   document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{
     $('#layers .on').className='';b.className='on';layer=b.dataset.layer
     if(current)map.update(plan,current,layer)
@@ -118,6 +266,7 @@ function startCity(city){
     if(layer!=='city')say({traffic:'Traffic volume',air:'Local pollution',access:'Ambulance response time'}[layer]+' · Green is low, red is high')
   })
   function clock(){
+    theme()
     $('#time').textContent=[Math.floor(minute/60),minute%60].map(v=>String(v).padStart(2,'0')).join(':')
     $('input').value=minute
   }
@@ -131,23 +280,119 @@ function startCity(city){
   $('input').oninput=e=>{minute=+e.target.value;clock()}
   $('input').onchange=request
   setInterval(()=>{
-    if(!playing||$('dialog').open||document.hidden||$('input').matches(':active'))return
+    if(!playing||$('dialog[open]')||document.hidden||$('input').matches(':active'))return
     const last=Math.floor(minute/15)
     minute=(minute+rate)%1440;clock()
     if(Math.floor(minute/15)!==last)request()
   },1000)
   function draw(t){
-    if(current)map.render(t,playing&&!$('dialog').open?rate:0)
+    if(current)map.render(t,playing&&!$('dialog[open]')?rate:0)
     requestAnimationFrame(draw)
   }
   function restore(){
     const saved=decode(location.hash.slice(1))
     if(!saved)return
-    plan=saved.plan;minute=saved.minute;playing=false
+    plan=saved.plan;minute=saved.minute;playing=false;nightOverride=null;orbiting(false);map.control('home')
     history.splice(0,history.length,...saved.history)
     clock();say('Shared scenario loaded · Press play to resume')
   }
-  window.onhashchange=()=>{restore();sync();request()}
+  let dayKey='',rows=[],source='',job=0
+  const hours=h=>String(h).padStart(2,'0')+':00'
+  async function forecast(){
+    const run=++job
+    const code=encode(plan,0)
+    modal('Day study','<p role="status">Simulating a full day of trips…</p><progress></progress>')
+    if(dayKey!==code){
+      let samples,origin
+      try{
+        const response=await fetch('/api/day?plan='+encodeURIComponent(code),{signal:AbortSignal.timeout(8500)})
+        if(!response.ok)throw Error()
+        const data=await response.json()
+        if(data.version!==1||!validDay(data.rows))throw Error()
+        samples=data.rows;origin='Vercel'
+      }catch{
+        if(run!==job)return
+        try{
+          samples=await new Promise((resolve,reject)=>{
+            const thread=new Worker(new URL('./day-worker.js',import.meta.url),{type:'module'})
+            const timeout=setTimeout(()=>{thread.terminate();reject(Error())},30000)
+            thread.onmessage=e=>{clearTimeout(timeout);thread.terminate();resolve(e.data)}
+            thread.onerror=()=>{clearTimeout(timeout);thread.terminate();reject(Error())}
+            thread.postMessage(plan)
+          })
+          if(!validDay(samples))throw Error()
+          origin='Local simulation'
+        }catch{
+          if(run===job)$('article').innerHTML='<h1>Study unavailable</h1><p>Close and retry. Your plan is unchanged.</p>'
+          return
+        }
+      }
+      if(run!==job)return
+      rows=samples;source=origin;dayKey=code
+    }
+    const article=$('article')
+    article.innerHTML=`<small>PORT AZURE · 24 HOURLY SAMPLES</small><h1>Day study</h1>
+      <select id="metric" aria-label="Study measure"></select>
+      <div id="study"></div>
+      <div class="chart-key"><span>Original</span><span>Current plan</span></div>
+      <p>Choose an hour to jump to the map. Each hour is a simulated snapshot. Commutes exclude disconnected trips.</p>
+      <button id="download-day">Download hourly CSV</button><small id="source"></small>`
+    const options={...metrics,blocked:['Disconnected trips',null,null,''],trips:['Planned trips',null,null,'']}
+    for(const [k,[title]] of Object.entries(options))$('#metric').add(new Option(title,k))
+    function chart(){
+      const k=$('#metric').value
+      const format=v=>v.toFixed(['blocked','trips','water','power'].includes(k)?0:1)+options[k][3]
+      const peak=rows.reduce((a,b)=>a.current[k]>=b.current[k]?a:b)
+      const max=Math.max(1,...rows.flatMap(r=>[r.current[k],r.base[k]]))
+      const target=$('#study')
+      target.innerHTML='<div class="peak"><b>'+format(peak.current[k])+'</b> peak at '+hours(peak.hour)+'</div><div id="reading" role="status"></div><div class="plot"></div><div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>'
+      const plot=target.querySelector('.plot')
+      for(const r of rows){
+        const b=document.createElement('button')
+        const info=hours(r.hour)+' · Original '+format(r.base[k])+' · Plan '+format(r.current[k])
+        b.setAttribute('aria-label',info)
+        b.innerHTML=['base','current'].map(field=>'<i style="height:'+100*r[field][k]/max+'%;animation-delay:'+r.hour*13+'ms"></i>').join('')
+        b.onmouseenter=b.onfocus=()=>$('#reading').textContent=info
+        b.onclick=()=>{minute=r.hour*60;playing=false;sync();clock();request();$('dialog').close()}
+        plot.append(b)
+        if(r===peak)b.onfocus()
+      }
+    }
+    $('#metric').onchange=chart;chart()
+    $('#source').textContent='Computed by '+source
+    $('#download-day').onclick=()=>{
+      const keys=Object.keys(options)
+      const line=['hour',...['original','plan'].flatMap(v=>keys.map(k=>v+'_'+k))].join(',')
+      const content=[line,...rows.map(r=>[r.hour,...['base','current'].flatMap(v=>keys.map(k=>r[v][k]))].join(','))]
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(new Blob([content.join('\n')],{type:'text/csv'}))
+      a.download='port-azure-day.csv';a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+    }
+  }
+  $('dialog').addEventListener('close',()=>job++)
+  $('#forecast').onclick=forecast
+  library(()=> '#'+encode(plan,minute))
+  let orbit=false,nightOverride=null
+  function theme(){
+    const night=nightOverride??(minute<360||minute>=1110)
+    document.body.classList.toggle('night',night)
+    map.setNight(night)
+    $('#lighting').setAttribute('aria-pressed',String(night))
+    $('#lighting span').textContent=night?'Day':'Night'
+  }
+  $('#lighting').onclick=()=>{nightOverride=!document.body.classList.contains('night');theme()}
+  function orbiting(value){
+    orbit=value
+    map.setOrbit(orbit)
+    $('#orbit').setAttribute('aria-pressed',String(orbit))
+  }
+  $('#orbit').onclick=()=>orbiting(!orbit)
+  $('canvas').addEventListener('pointerdown',()=>orbiting(false))
+  $('#studio').addEventListener('click',e=>{if(e.target.closest('#forecast,#library'))orbiting(false)})
+  theme()
+
+  window.onhashchange=()=>{if(large!==(!location.hash||location.hash.startsWith('#r.'))||!location.hash)return location.reload();restore();sync();request()}
   restore();sync();request();requestAnimationFrame(draw)
 
 
@@ -163,6 +408,7 @@ function startLab(data){
   document.title='CityPulse · Bengaluru Access Lab'
   document.body.className='access'
   document.body.replaceChildren($('#lab-view').content.cloneNode(true))
+  library(()=>location.search)
 
   for(const key of ['count','speed','goal']){
     const el=$('#'+key)
