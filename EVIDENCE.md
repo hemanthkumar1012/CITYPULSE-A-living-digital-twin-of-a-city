@@ -1,5 +1,13 @@
 # CityPulse development record
 
+## Resilience release
+
+The lab now traces shortest routes on the pinned street graph, recalculates after a segment closure, compares normal service against the worst single-hub outage and exports every hub/speed combination. A second implementation independently reroutes every pair with each of its hubs removed.
+
+At 18 km/h with two additional hubs and all streets open, normal / worst-outage counts are 89 / 59 for I + X, 87 / 60 for G + J and 72 / 61 for H + I. For [point 100](<https://citypulse-port-azure-hk.vercel.app/?lab&count=2&speed=18&goal=robust&sites=HI&point=100&road=2194>) with H + I, closing segment 2194 changes 4.86 minutes to 5.88. The threshold count drops from 72 to 71.
+
+A browser audit found an accessible-name mismatch on the plan buttons. Preserving the visible name and moving the explanation to the accessible description corrected the issue. Browser tests cover the comparison, outage, closure, saved link, route and CSV download.
+
 ## Bengaluru extension
 
 [Access Lab](https://citypulse-port-azure-hk.vercel.app/?lab) · [PR #1](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/pull/1) · [Data provenance](DATA.md)

@@ -124,7 +124,7 @@ export function graphOf({points,links}){
   return g
 }
 
-export function distances(g,root){
+export function distances(g,root,previous){
   const d=new Float64Array(g.length).fill(Infinity)
   d[root]=0
   const heap=[[0,root]]
@@ -145,6 +145,7 @@ export function distances(g,root){
       const x=cost+len
       if(x>=d[v])continue
       d[v]=x
+      if(previous)previous[v]=u
       let j=heap.length
       while(j>0 && heap[(j-1)>>1][0]>x){
         heap[j]=heap[(j-1)>>1];j=(j-1)>>1
@@ -174,13 +175,13 @@ export function buildNetwork(data){
   }
   const sites=grid(5),demand=grid(12)
   const paths=sites.map(i=>distances(g,i))
-  return {sites,demand,paths}
+  return {sites,demand,paths,graph:g}
 }
 
-export function evaluate(net,chosen,speed){
+export function evaluate(net,chosen,speed,offline=-1){
   const times=net.demand.map(v=>{
-    let nearest=net.paths[12][v]
-    for(const i of chosen)nearest=Math.min(nearest,net.paths[i][v])
+    let nearest=offline===12?Infinity:net.paths[12][v]
+    for(const i of chosen)if(i!==offline)nearest=Math.min(nearest,net.paths[i][v])
     return 1+nearest*.06/speed
   })
   const rank=[...times].sort((a,b)=>a-b)
@@ -189,9 +190,10 @@ export function evaluate(net,chosen,speed){
 }
 
 export function optimize(net,count,speed,objective){
-  if(![1,2,3].includes(count)||!['within','p90','mean'].includes(objective)||![12,18,24].includes(speed))
+  if(![1,2,3].includes(count)||!['within','p90','mean','robust'].includes(objective)||![12,18,24].includes(speed))
     throw Error('Unsupported planning parameters')
   let best=null,tested=0
+  const frontier=new Map()
   function search(start,chosen){
     if(chosen.length<count){
       for(let i=start;i<net.sites.length;i++)if(i!==12)search(i+1,[...chosen,i])
@@ -199,9 +201,81 @@ export function optimize(net,count,speed,objective){
     }
     const m=evaluate(net,chosen,speed)
     tested++
-    const score=objective==='within'?-m.within:m[objective]
+    const worst=outageCoverage(net,chosen,speed).worst
+    const prev=frontier.get(m.within)
+    if(!prev||prev.worst<worst||(prev.worst===worst&&m.mean<prev.mean))
+      frontier.set(m.within,{chosen,worst,served:m.within,mean:m.mean})
+    const score=objective==='robust'?-worst:
+      objective==='within'?-m.within:m[objective]
     if(!best||score<best.score||(score===best.score&&m.mean<best.mean))best={score,mean:m.mean,chosen}
   }
   search(0,[])
-  return {tested,chosen:best.chosen}
+  let high=-1
+  const choices=[...frontier.values()].sort((a,b)=>b.served-a.served).filter(p=>{
+    if(p.worst<=high)return false
+    high=p.worst
+    return true
+  })
+  return {tested,chosen:best.chosen,choices}
 }
+
+// Each point either has backup service, depends on exactly one hub or is unserved.
+export function outageCoverage(net,chosen,speed){
+  const hubs=[12,...chosen]
+  const losses=hubs.map(()=>0)
+  let served=0
+  for(const v of net.demand){
+    let first=-1
+    for(let j=0;j<hubs.length;j++){
+      if(1+net.paths[hubs[j]][v]*.06/speed>5)continue
+      if(first!==-1){first=-2;break}
+      first=j
+    }
+    if(first!==-1)served++
+    if(first>=0)losses[first]++
+  }
+  const cases=hubs.map((hub,i)=>({hub,served:served-losses[i]}))
+  return {served,cases,worst:served-Math.max(...losses),backup:served-losses.reduce((s,n)=>s+n,0)}
+}
+
+// Preserve the published IDs and snapped grid even when an edge disappears.
+export function withoutRoad(data,net,index){
+  if(!Number.isInteger(index)||!data.links[index])throw Error('Invalid road')
+  const graph=graphOf({...data,links:data.links.filter((_,i)=>i!==index)})
+  return {...net,graph,paths:net.sites.map(v=>distances(graph,v))}
+}
+
+export function traceService(net,chosen,speed,offline,index){
+  const v=net.demand[index]
+  const hub=[12,...chosen].filter(i=>i!==offline).sort((a,b)=>net.paths[a][v]-net.paths[b][v])[0]
+  if(hub===undefined||!Number.isFinite(net.paths[hub][v]))return null
+  const previous=[]
+  const metres=distances(net.graph,net.sites[hub],previous)[v]
+  const route=[v]
+  while(route.at(-1)!==net.sites[hub])route.push(previous[route.at(-1)])
+  return {hub,metres,minutes:1+metres*.06/speed,route:route.reverse()}
+}
+
+export function nearestRoad(data,x,y){
+  let best=-1,limit=90
+  data.links.forEach(([a,b],i)=>{
+    const [u,v]=data.points[a],dx=data.points[b][0]-u,dy=data.points[b][1]-v
+    const t=Math.max(0,Math.min(1,((x-u)*dx+(y-v)*dy)/(dx*dx+dy*dy||1)))
+    const distance=Math.hypot(u+t*dx-x,v+t*dy-y)
+    if(distance<limit){limit=distance;best=i}
+  })
+  return best
+}
+
+export function report(net,chosen,road){
+  const lines=['speed_kmh,closed_segment,new_hubs,offline,served_5min,demand']
+  for(const k of [12,18,24]){
+    const {served,cases}=outageCoverage(net,chosen,k)
+    const names=chosen.map(i=>String.fromCharCode(65+i)).join('+')||'none'
+    for(const row of [{hub:null,served},...cases]){
+      lines.push([k,road??'none',names,row.hub===null?'none':String.fromCharCode(65+row.hub),row.served,net.demand.length].join(','))
+    }
+  }
+  return lines.join('\r\n')+'\r\n'
+}
+
