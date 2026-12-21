@@ -6,6 +6,47 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23007965'/%3E%3Cpath d='M3 16H10L13 6L19 26L22 16H29' stroke='white' fill='none' stroke-width='2'/%3E%3C/svg%3E">
 </head>
 <body class="port">
+<template id="cooling-view">
+<header><a href="./">← CityPulse</a><span>BENGALURU &nbsp; / &nbsp; HEAT RESPONSE</span><a href="?lab">Road lab</a><button id="cool-copy">Share study</button></header>
+<main>
+  <div class="cool-intro">
+    <div><h1>Where can people cool down?</h1><p>Central Bengaluru · Simulated visitors and centers on mapped roads. No live availability.</p></div>
+    <button id="cool-export" disabled>Download assignments ↓</button>
+  </div>
+  <div class="cool-layout">
+    <section aria-label="Cooling access map">
+      <div class="timeline"><button id="cool-play">Play day</button><output id="hour-label" for="hour">14:00</output>
+        <input id="hour" aria-label="Hour from 9 to 19" type="range" min="9" max="19" value="14"><button id="motion">Pause motion</button>
+      </div>
+      <svg id="heat-map" role="img" aria-label="Walking routes and unmet cooling demand on Bengaluru streets" viewBox="-105 -105 3353 3212">
+        <g id="cool-streets"></g><g id="walks"></g><g id="gaps"></g><g id="centers"></g>
+      </svg>
+      <div class="cool-key"><span>● Seated</span><span>◆ Full</span><span>▲ Too far</span><span>✚ Pop-up</span></div>
+      <div class="inspect"><select id="cool-point" aria-label="Inspect demand point"><option value="">Inspect point…</option></select><span id="point-label">Select a point to trace its allocation.</span></div>
+      <a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
+    </section>
+    <aside>
+      <small>COOLING CAPACITY</small>
+      <div id="cool-numbers" role="status">Calculating walking routes…</div>
+      <div class="cool-controls">
+        <label>Walk limit<select id="minutes"><option value="10">10 min</option><option value="15" selected>15 min</option><option value="20">20 min</option></select></label>
+        <label>Walk speed<select id="speed"><option value="3">3 km/h</option><option value="4" selected>4 km/h</option><option value="5">5 km/h</option></select></label>
+        <label>Seats per center<select id="seats"><option>40</option><option>70</option><option selected>100</option><option>150</option></select></label>
+        <label>Closed center<select id="off"><option value="-1">None</option></select></label>
+      </div>
+      <label>Temporary cooling center<select id="pop"><option value="-1">No pop-up</option></select></label>
+      <button id="recommend" disabled>Finding best site…</button>
+      <p id="trade"></p>
+      <div id="occupancy"></div>
+    </aside>
+  </div>
+  <details><summary>How the experiment works · sources and limits</summary>
+    <p>The <a href="https://cdn.s3waas.gov.in/s33621f1454cacf995530ea53652ddf8fb/uploads/2024/09/2024090646.pdf#page=59">Bengaluru district disaster plan</a> describes cooling centers. <a href="https://www.who.int/tools/accessmod-geographic-access-to-health-care">WHO AccessMod</a> distinguishes travel access from capacity gaps. This independent experiment uses neither official facility locations nor occupancy records.</p>
+    <p>Five hypothetical centers serve 144 synthetic demand points. Demand peaks at 14:00. Each hour is an independent snapshot. The allocator maximizes visitors seated within the walk limit, then minimizes total walking distance rounded per trip to the nearest meter. It tests 20 pop-up sites with the same seat count. Ties use site order.</p>
+    <p>Each symbol shows the gap at a point, including partially served groups. Full means that reachable centers cannot seat everyone. Too far means no open center is within range. Lines animate assigned routes, without representing measured traffic or walking speeds. Streets use a July 2026 extract with two-way travel and no sidewalk, shade, crossing, mobility or heat exposure measurements. Educational use only.</p>
+  </details>
+</main>
+</template>
 <template id="planner-view">
 <header><a id="return">← CityPulse</a><span>PORT AZURE &nbsp; / &nbsp; HOSPITAL PLANNING</span><button id="copy-study">Copy study link</button></header>
 <main>
@@ -138,7 +179,7 @@
   <button data-layer="air"><i data-lucide="wind"></i>Pollution</button>
   <button data-layer="access"><i data-lucide="ambulance"></i>Access</button>
 </div>
-<a id="planner" href="?planner">Hospital planner ↗</a>
+<nav id="studies" aria-label="Regional studies"><a id="planner" href="?planner">Hospital planner ↗</a><a id="cool-link" href="?cooling">Cooling access ↗</a></nav>
 <div id="legend" hidden>Low <em></em> High</div>
 <nav id="studio" aria-label="Simulation studio">
   <button id="forecast" title="24-hour analysis"><i data-lucide="chart-no-axes-combined"></i><span>Day study</span></button>

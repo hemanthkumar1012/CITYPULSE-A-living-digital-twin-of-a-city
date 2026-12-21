@@ -4,6 +4,16 @@
 
 [Try the hospital planner](https://citypulse-port-azure-hk.vercel.app/?planner&goal=fair#r.clear.480) · [Explore in 3D](https://citypulse-port-azure-hk.vercel.app/) · [Bengaluru lab](https://citypulse-port-azure-hk.vercel.app/?lab) · [Automated checks](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/actions)
 
+## Can everyone reach a cooling center with an open seat?
+
+[Play the heat response simulation](https://citypulse-port-azure-hk.vercel.app/?cooling). At 14:00 the scenario has 867 synthetic visitors. At 4 km/h with a 15-minute walk limit, 219 visitors are outside the catchment. Another 148 are close enough but lack a seat. Open pop-up T to increase seated visitors from 500 to 600. Play the day, change the walk limit or close a center. Inspect an individual point, share a snapshot or download assignments.
+
+![Cooling center walking routes](cooling.jpg)
+
+A minimum-cost maximum-flow model assigns visitors across five hypothetical centers and tests 20 temporary sites. It maximizes seats filled, then minimizes total walking meters. Residual edges permit reassignment. The hourly demand curve is synthetic. No actual occupancy, temperature readings, pedestrian safety, medical suitability or real facility locations are implied.
+
+The [Bengaluru disaster plan](https://cdn.s3waas.gov.in/s33621f1454cacf995530ea53652ddf8fb/uploads/2024/09/2024090646.pdf#page=59) discusses cooling centers. [WHO AccessMod](https://www.who.int/tools/accessmod-geographic-access-to-health-care) explains why capacity and geographic access are different. This educational model uses the [same street extract](DATA.md) as the road study.
+
 ## Which roads matter most?
 
 [Open the road analysis](https://citypulse-port-azure-hk.vercel.app/?lab&scan). At 18 km/h the 276 two-hub plans and 5,528 single-road closures represent **1,525,728 plan and closure combinations**. The model compares each plan's lowest five-minute coverage. All hubs remain online, including M.
