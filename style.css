@@ -308,3 +308,30 @@ body.planning{
   @media(max-width:600px){.intro{align-items:start;flex-direction:column}#matrix{grid-template-columns:1fr 1fr}.filters{grid-template-columns:100%;gap:10px}section,aside,.filters{padding:15px}main{margin-top:20px}header a{font-size:17px}#matrix button{padding:8px}}
 }
 @keyframes reach{from{transform:scaleX(0)}}
+
+body.access {
+  #scan{background:#006657;color:white;width:100%;padding:13px;margin:0 0 15px}
+  #road-report{box-sizing:border-box;border:0;border-radius:20px;width:min(840px,96vw);max-width:96vw;max-height:94dvh;padding:24px;color:#153849}
+  #road-report::backdrop{background:#081e32ba;backdrop-filter:blur(5px)}
+  #road-report h2{font-size:25px;margin:8px 0}
+  #road-close{float:right;line-height:1;font-size:22px}
+  #road-progress,#road-report p,.risk-key{font-size:13px;color:#3c5865;line-height:1.55}
+  #road-report small{color:#006356;letter-spacing:.5px}
+  .road-plans,.road-grid{display:grid;gap:14px;grid-template-columns:1fr 1fr;margin:16px 0}
+  .road-grid{grid-template-columns:1.35fr 1fr;gap:24px}
+  .road-plans button{display:grid;gap:6px;text-align:left;background:#ebf2f3;color:#133a49;font-size:12px;padding:14px;border:1px solid #c5dadd}
+  .road-plans b{font-size:19px}
+  .road-plans button[aria-pressed=true]{background:#103141;color:#b4ffe4}
+  .road-plans button[aria-pressed=true] b{color:white}
+  #risk-map{display:block;width:100%;height:auto;background:#0e293c;border-radius:14px}
+  .risk-key{margin-top:8px}
+  .road-grid button,.road-grid select{display:block;width:100%;margin:8px 0;padding:12px}
+  #risk-play{background:#006858;color:white}
+  @media(max-width:640px){
+    #road-report{padding:15px}
+    .road-grid{grid-template-columns:100%;gap:0}
+    .road-plans{gap:6px}
+    .road-plans button{padding:8px;font-size:11px}
+    .road-plans b{font-size:15px}
+  }
+}

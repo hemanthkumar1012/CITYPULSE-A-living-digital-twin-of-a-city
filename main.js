@@ -4,7 +4,7 @@ import {createIcons,Activity,MapPin,CircleHelp,Undo2,RotateCcw,Columns2,ArrowUpR
 import {region,regionalBase,districts,validDay,savedPlans,simulate} from './model.js'
 import {initial,spend,edit,cost,roads,encode,decode,buildNetwork,evaluate,optimize,outageCoverage,withoutRoad,nearestRoad,report,traceService} from './model.js'
 
-import {conditions,rankSites,sitePlan,siteStudy} from './model.js'
+import {conditions,rankSites,sitePlan,siteStudy,roadIndex,roadImpact,roadSearch} from './model.js'
 
 if(new URLSearchParams(location.search).has('planner')){
   startPlanner()
@@ -587,6 +587,107 @@ function startLab(data){
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }
+  const reportBox=$('#road-report'),progress=$('#road-progress')
+  const scans=new Map()
+  let scanWorker
+  function stopScan(){
+    scanWorker?.terminate()
+    scanWorker=null
+  }
+  $('#road-close').onclick=()=>reportBox.close()
+  reportBox.onclose=()=>{
+    stopScan()
+    params.delete('scan')
+    window.history.replaceState(null,'',url)
+  }
+  $('#scan').onclick=()=>{
+    const speed=+$('#speed').value,count=+$('#count').value
+    const coordinates={sites:original.sites,demand:original.demand}
+    $('#road-body').hidden=true
+    progress.textContent='Finding shortest routes for 25 possible hubs…'
+    reportBox.showModal()
+    function ready(index){
+      stopScan()
+      scans.set(speed,index)
+      const plans=roadSearch(index,count)
+      const options=[roadImpact(index,chosen),roadImpact(index,plans[0].chosen)]
+      const names=ids=>[12,...ids].map(i=>letters[i]).join(' + ')
+      progress.textContent=plans.length.toLocaleString('en-US')+' plans × '+data.links.length.toLocaleString('en-US')+' single closures at '+speed+' km/h. All hubs online, including base M.'
+      $('#road-body').hidden=false
+      const cards=$('.road-plans')
+      cards.replaceChildren()
+      options.forEach((p,i)=>{
+        const b=document.createElement('button')
+        b.innerHTML='<span>'+(i?'Best worst-case plan':'Your sites')+' · '+names(p.chosen)+'</span><b>'+p.worst+' / 144 worst case</b><span>'+p.served+' normally · '+p.roads.length+' damaging closures</span>'
+        b.onclick=()=>selectPlan(i)
+        cards.append(b)
+      })
+      function selectPlan(i){
+        const p=options[i]
+        Array.from(cards.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))
+        const risk=$('#risk-map')
+        const line=id=>'M'+point(data.links[id][0])+'L'+point(data.links[id][1])
+        const path=(d,color,width)=>'<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" stroke-linecap="round"/>'
+        risk.innerHTML=path(streets.join(''),'#426378',8)+
+          path(p.roads.filter(id=>p.losses[id].length<4).map(line).join(''),'#ffbd5b',18)+
+          path(p.roads.filter(id=>p.losses[id].length>=4).map(line).join(''),'#ff6560',26)+'<g></g>'
+        const list=$('#risk-list')
+        list.replaceChildren(...p.roads.map(id=>new Option('Road '+id+' · −'+p.losses[id].length,id)))
+        list.disabled=$('#risk-play').disabled=!p.roads.length
+        $('#risk-heading').textContent=names(p.chosen)+' · '+speed+' km/h'
+        list.onchange=()=>{
+          const id=+list.value,loss=p.losses[id]
+          const overlay=risk.querySelector('g')
+          overlay.replaceChildren()
+          if(!loss){$('#risk-detail').textContent='No closure reduces coverage.';return}
+          const [a,b]=data.links[id]
+          const [x,y]=data.points[a],[u,v]=data.points[b]
+          overlay.innerHTML=path(line(id),'#75ffdc',39)+'<circle cx="'+(x+u)/2+'" cy="'+(y+v)/2+'" r="84" stroke="#75ffdc" stroke-width="13" fill="none"/>'+
+            loss.map(pointId=>{
+              const [px,py]=data.points[original.demand[pointId-1]]
+              return '<circle cx="'+px+'" cy="'+py+'" r="32" fill="#fff" stroke="#152e42" stroke-width="10"/>'
+            }).join('')
+          $('#risk-detail').textContent=(p.served-loss.length)+' points still served. White dots lose access within five minutes. Replay traces point '+loss[0]+'.'
+        }
+        list.onchange()
+        function applyRoad(id){
+          chosen=p.chosen.slice()
+          offline=-1
+          destination.value=id===null?'':String(p.losses[id][0])
+          setRoad(id);render();reportBox.close()
+          block.focus()
+        }
+        $('#risk-play').onclick=()=>applyRoad(+list.value)
+        $('#risk-apply').onclick=()=>applyRoad(null)
+        $('#risk-export').onclick=()=>{
+          const csv=['segment,speed_kmh,hubs,normal,remaining,lost,affected_points']
+          data.links.forEach((_,id)=>{
+            const loss=p.losses[id]||[]
+            csv.push([id,speed,names(p.chosen),p.served,p.served-loss.length,loss.length,loss.join('|')].join(','))
+          })
+          const a=document.createElement('a')
+          a.href=URL.createObjectURL(new Blob([csv.join('\n')],{type:'text/csv'}))
+          a.download='citypulse-roads.csv'
+          a.click()
+          setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+        }
+      }
+      selectPlan(0)
+    }
+    if(scans.has(speed))return ready(scans.get(speed))
+    const fallback=()=>ready(roadIndex(data,coordinates,speed))
+    try{
+      const w=new Worker(new URL('./roads-worker.js',import.meta.url),{type:'module'})
+      scanWorker=w
+      w.onmessage=({data:{done,index}})=>{
+        if(w!==scanWorker||!reportBox.open)return
+        if(index)ready(index)
+        else progress.textContent='Testing alternate paths · '+done+' of 25 hubs'
+      }
+      w.onerror=()=>{if(w===scanWorker&&reportBox.open)fallback()}
+      w.postMessage({data,net:coordinates,speed})
+    }catch{fallback()}
+  }
   const dialog=$('#lab-report')
   $('#dismiss').onclick=()=>dialog.close()
   $('#stress').onclick=()=>{
@@ -616,6 +717,7 @@ function startLab(data){
   if(off?.length===1&&[12,...chosen].includes(letters.indexOf(off)))offline=letters.indexOf(off)
   if(params.has('sites'))render()
   else solve()
+  if(params.has('scan'))$('#scan').click()
 
 
 }

@@ -4,6 +4,23 @@
 
 [Try the hospital planner](https://citypulse-port-azure-hk.vercel.app/?planner&goal=fair#r.clear.480) · [Explore in 3D](https://citypulse-port-azure-hk.vercel.app/) · [Bengaluru lab](https://citypulse-port-azure-hk.vercel.app/?lab) · [Automated checks](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/actions)
 
+## Which roads matter most?
+
+[Open the road analysis](https://citypulse-port-azure-hk.vercel.app/?lab&scan). At 18 km/h the 276 two-hub plans and 5,528 single-road closures represent **1,525,728 plan and closure combinations**. The model compares each plan's lowest five-minute coverage. All hubs remain online, including M.
+
+| New sites | Normal | Worst closure | Closures reducing coverage |
+| --- | ---: | ---: | ---: |
+| I + X | 89 | 75 | 378 |
+| I + Q | 88 | 82 | 366 |
+
+Select the second card and replay road 1741. The map traces point 10. Reopen the road to compare travel times. Export the selected plan to see all segments, including those that leave coverage unchanged. These are synthetic demand points on [OpenStreetMap streets](DATA.md), not real emergency predictions.
+
+![Road closure analysis on the Bengaluru street graph](roads.jpg)
+
+**How it works.** A worker constructs one shortest-path tree per hub. A closure outside a point's chosen path cannot remove that path. For each relevant tree edge, distances outside the detached subtree remain valid. Seed the subtree from those boundary distances and reroute inside it. Only nodes originally within five minutes can be on a qualifying replacement route. For each demand point, intersect the roads that break coverage from every serving hub. This sparse index avoids running a new shortest-path search for each plan and closure.
+
+The index plus two-hub search took **669.39 ms median and 820.87 ms p95** on Windows x64 with Node 24.21.0, two warmups and 20 samples on the loaded network. Browser rendering and startup are excluded. [Tests](test/roads.test.js) compare results with full rerouting across every edge of a test grid, three speeds and four hub configurations, plus selected real street IDs.
+
 ## A 60-second experiment
 
 Open the planner at 08:00. Spend $90M on three hospitals. Change the goal from **Least served first** to **Most people · Storm**. Notice which district loses coverage. Require Airport by selecting its tile, compare the alternatives, then open a plan in 3D. Share a study with its exact settings or export every ranked alternative as CSV.
