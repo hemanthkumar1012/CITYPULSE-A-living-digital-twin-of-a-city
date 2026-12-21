@@ -1,8 +1,9 @@
 import {buildNetwork,optimize} from '../model.js'
 import data from '../bengaluru.json' with {type:'json'}
-import {initial,simulate} from '../model.js'
+import {initial,simulate,siteStudy,regionalBase} from '../model.js'
 const net=buildNetwork(data)
 const workloads=[
+  ['4,943 hospital combinations across three weather conditions',()=>siteStudy(regionalBase,8)],
   ['Bengaluru graph + 25 shortest-path tables',()=>buildNetwork(data)],
   ['Search 2,024 triples',()=>optimize(net,3,18,'within')],
   ['Port Azure 08:00 snapshot',()=>simulate(initial,8)]

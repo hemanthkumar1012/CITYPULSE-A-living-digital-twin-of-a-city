@@ -6,6 +6,41 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23007965'/%3E%3Cpath d='M3 16H10L13 6L19 26L22 16H29' stroke='white' fill='none' stroke-width='2'/%3E%3C/svg%3E">
 </head>
 <body class="port">
+<template id="planner-view">
+<header><a id="return">← CityPulse</a><span>PORT AZURE &nbsp; / &nbsp; HOSPITAL PLANNING</span><button id="copy-study">Copy study link</button></header>
+<main>
+  <div class="intro"><div><small id="snapshot"></small><h1>Where should hospitals go?</h1></div>
+  <a id="apply-sites">View plan in 3D ↗</a></div>
+  <div id="loading" role="status">Computing emergency routes for 1,600 junctions…</div>
+  <div id="workspace" hidden>
+    <div class="filters">
+      <label>New hospitals<select id="count"></select></label>
+      <label>Planning goal<select id="goal"><option value="clear">Most people · Clear</option><option value="rain">Most people · Rain</option><option value="storm">Most people · Storm</option><option value="fair">Least served first · Storm</option></select></label>
+      <label>Preview weather<select id="preview"><option value="clear">Clear</option><option value="rain">Rain</option><option value="storm">Storm</option></select></label>
+      <div id="funds"></div>
+    </div>
+    <div class="panels">
+      <section><small>10-MINUTE RESPONSE</small><h2 id="headline" aria-live="polite"></h2>
+        <div id="summary"></div>
+        <div id="matrix"></div>
+        <p>Tiles show projected coverage. A + marks a proposed hospital. Select a tile to require that site in every plan.</p>
+        <button id="unpin">Clear required sites</button>
+      </section>
+      <aside><small id="search-count"></small><h2 id="chosen"></h2>
+        <div id="weather-bars"></div>
+        <p>Each bar compares residents reached before and after investment. The mint segment shows the gain.</p>
+        <label>Compare ranked plans<select id="choices"></select></label>
+        <button id="site-export">Download ranked plans · CSV</button>
+      </aside>
+    </div>
+    <details><summary>How the search works and what it leaves out</summary>
+      <p>Each district has 2,400 synthetic residents. The search tries every affordable combination of the selected size at vacant district centers. Existing investments, road closures and traffic at the selected quarter hour stay in place. Each hospital costs $30M.</p>
+      <p>Ambulances use roads only. A junction counts once if any hospital reaches it within ten minutes, including one minute of dispatch time. Least served first maximizes the lowest district coverage during a storm, then the next lowest, and so on. Preview weather changes the comparison without reranking sites.</p>
+      <p>This fictional study omits clinical capacity, queues and real demand. Use it for learning only.</p>
+    </details>
+  </div>
+</main>
+</template>
 <template id="lab-view">
 <header><a class="brand" href="./"><svg viewBox="0 0 32 32"><path d="M3 16H10L13 6L19 26L22 16H29" fill="none" stroke="white" stroke-width="2"/></svg>CityPulse</a>
 <a href="./">← 3D city</a><button id="library">Plans</button><button id="copy">Copy plan link</button></header>
@@ -76,6 +111,7 @@
   <button data-layer="air"><i data-lucide="wind"></i>Pollution</button>
   <button data-layer="access"><i data-lucide="ambulance"></i>Access</button>
 </div>
+<a id="planner" href="?planner">Hospital planner ↗</a>
 <div id="legend" hidden>Low <em></em> High</div>
 <nav id="studio" aria-label="Simulation studio">
   <button id="forecast" title="24-hour analysis"><i data-lucide="chart-no-axes-combined"></i><span>Day study</span></button>

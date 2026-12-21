@@ -4,7 +4,11 @@ import {createIcons,Activity,MapPin,CircleHelp,Undo2,RotateCcw,Columns2,ArrowUpR
 import {region,regionalBase,districts,validDay,savedPlans,simulate} from './model.js'
 import {initial,spend,edit,cost,roads,encode,decode,buildNetwork,evaluate,optimize,outageCoverage,withoutRoad,nearestRoad,report,traceService} from './model.js'
 
-if(new URLSearchParams(location.search).has('lab')){
+import {conditions,rankSites,sitePlan,siteStudy} from './model.js'
+
+if(new URLSearchParams(location.search).has('planner')){
+  startPlanner()
+}else if(new URLSearchParams(location.search).has('lab')){
   import('./bengaluru.json').then(({default:data})=>startLab(data)).catch(()=>unavailable(true))
 }else{
   import('./city.js').then(({city})=>startCity(city)).catch(error=>{console.error(error);unavailable(false)})
@@ -116,6 +120,8 @@ function startCity(city){
     $('#districts').onclick=dashboard
   }else $('#regionbar').innerHTML='<a href="./">Explore 16 districts</a>'
   let plan=seed,tool='inspect',layer='city',current,base,key=0,minute=480,rate=1,timer
+  if(!large)$('#planner').remove()
+  else $('#planner').onclick=()=>$('#planner').href='?planner#'+encode(plan,minute)
   const history=[]
   let worker
   try{worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})}catch{}
@@ -612,4 +618,118 @@ function startLab(data){
   else solve()
 
 
+}
+
+function startPlanner(){
+  const $=s=>document.querySelector(s)
+  document.title='Hospital planner · CityPulse'
+  document.body.className='planning'
+  document.body.replaceChildren($('#planner-view').content.cloneNode(true))
+  const params=new URLSearchParams(location.search)
+  const saved=decode(location.hash.slice(1))
+  const {plan,minute}=saved||{plan:regionalBase,minute:480}
+  const hour=Math.floor(minute/15)/4
+  const clock=[Math.floor(hour),hour%1*60].map(x=>String(x).padStart(2,'0')).join(':')
+  $('#return').href='./#'+encode(plan,minute)
+  $('#snapshot').textContent='REGIONAL STUDY   /   '+clock+'   /   38,400 RESIDENTS'
+  const loading=$('#loading')
+  function fail(message){
+    loading.textContent=message
+    $('#copy-study').hidden=true
+  }
+  if(!plan.regional||(!saved&&location.hash))return fail('Invalid regional link. Return to CityPulse to start a new study.')
+  let thread,timeout
+  function fallback(){
+    clearTimeout(timeout)
+    thread?.terminate()
+    display(siteStudy(plan,hour))
+  }
+  try{
+    thread=new Worker(new URL('./planner-worker.js',import.meta.url),{type:'module'})
+    timeout=setTimeout(fallback,15000)
+    thread.onerror=fallback
+    thread.onmessage=e=>{clearTimeout(timeout);thread.terminate();display(e.data)}
+    thread.postMessage({plan,hour})
+  }catch{fallback()}
+
+  function display(study){
+    if(!study.limit)return fail('No affordable vacant centers. Return to the map and undo an investment to free a site or $30M.')
+    const count=$('#count'),goal=$('#goal'),preview=$('#preview'),choices=$('#choices')
+    const number=n=>n.toLocaleString('en-US')
+    const name=id=>districts[region().nodes[id].district]
+    const names=p=>study.sites.filter((_,i)=>p.mask&(1<<i)).map(name)
+    const weatherForGoal=()=>goal.value==='fair'?'storm':goal.value
+    for(let i=1;i<=study.limit;i++)count.add(new Option(i+' · $'+i*cost.health+'M',i))
+    count.value=String(Math.min(study.limit,3))
+    function restoreOption(select,value){
+      if([...select.options].some(o=>o.value===value))select.value=value
+    }
+    restoreOption(count,params.get('count'))
+    goal.value=plan.weather
+    restoreOption(goal,params.get('goal'))
+    preview.value=weatherForGoal()
+    restoreOption(preview,params.get('preview'))
+    let required=Number(params.get('pin')),ranked
+    if(!Number.isInteger(required)||required<0||required>=2**study.sites.length||
+      required.toString(2).split('1').length-1>+count.value)required=0
+    loading.hidden=true
+    $('#workspace').hidden=false
+    function rank(selected){
+      ranked=rankSites(study,+count.value,goal.value,required)
+      choices.replaceChildren(...ranked.slice(0,20).map((p,i)=>new Option('#'+(i+1)+' · '+names(p).join(' + '),i)))
+      restoreOption(choices,selected)
+      render()
+    }
+    function render(){
+      const idx=+choices.value,p=ranked[idx],weather=preview.value
+      const next=sitePlan(plan,study.sites,p.mask)
+      const reached=p.totals[weather],gain=reached-study.base.totals[weather]
+      const query=new URLSearchParams({planner:'',count:count.value,goal:goal.value,preview:weather,pin:required,rank:idx})
+      history.replaceState(null,'','?'+query+'#'+encode(plan,minute))
+      $('#apply-sites').href='./#'+encode({...next,weather},minute)
+      $('#funds').textContent='$'+(400-spend(next))+'M left'
+      $('#headline').textContent='+'+number(gain)+' residents reached'
+      $('#summary').textContent=number(reached)+' total · '+(reached/384).toFixed(1)+'% coverage · '+p[weather].filter(n=>!n).length+' districts at 0%'
+      $('#search-count').textContent='RANK '+(idx+1)+' OF '+number(ranked.length)+' PLANS'
+      $('#chosen').textContent=names(p).join(' + ')
+      $('#unpin').disabled=!required
+      const matrix=$('#matrix')
+      matrix.replaceChildren()
+      region().sites.forEach((id,i)=>{
+        const j=study.sites.indexOf(id),bit=j<0?0:1<<j
+        const pinned=!!(bit&required),selected=!!(bit&p.mask)
+        const b=document.createElement('button')
+        b.disabled=!bit||(!pinned&&required.toString(2).split('1').length-1>=+count.value)
+        b.setAttribute('aria-pressed',String(pinned))
+        b.className=selected?'proposed':''
+        const pct=p[weather][i]/24,delta=p[weather][i]-study.base[weather][i]
+        b.style.setProperty('--coverage',pct+'%')
+        b.innerHTML='<span>'+districts[i]+'</span><strong>'+pct+'%</strong><small>'+(pinned?'Required':selected?'+ Hospital':!bit?'Occupied':'+'+number(delta)+' people')+'</small>'
+        b.onclick=()=>{required^=bit;rank();matrix.children[i].focus()}
+        matrix.append(b)
+      })
+      $('#weather-bars').innerHTML=conditions.map(w=>{
+        const before=study.base.totals[w],after=p.totals[w]
+        return '<div><b>'+w+'</b><span>'+number(before)+' → '+number(after)+'</span></div><i><em style="width:'+before/384+'%"></em><em style="width:'+(after-before)/384+'%"></em></i>'
+      }).join('')
+    }
+    count.onchange=()=>{required=0;rank()}
+    goal.onchange=()=>{preview.value=weatherForGoal();rank()}
+    preview.onchange=choices.onchange=render
+    $('#unpin').onclick=()=>{required=0;rank()}
+    $('#copy-study').onclick=async()=>{
+      try{await navigator.clipboard.writeText(location.href);$('#copy-study').textContent='Copied';setTimeout(()=>$('#copy-study').textContent='Copy study link',2000)}
+      catch{prompt('Copy this study link',location.href)}
+    }
+    $('#site-export').onclick=()=>{
+      const rows=['rank,hour,goal,sites,investment_m,clear,rain,storm,min_storm_district,scenario']
+      ranked.forEach((p,i)=>rows.push([i+1,clock,goal.value,names(p).join(' + '),p.count*cost.health,
+        ...conditions.map(w=>p.totals[w]),p.fair[0],encode({...sitePlan(plan,study.sites,p.mask),weather:preview.value},minute)].join(',')))
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}))
+      a.download='hospital-plans.csv';a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+    }
+    rank(params.get('rank'))
+  }
 }

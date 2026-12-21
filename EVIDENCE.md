@@ -1,5 +1,11 @@
 # CityPulse development record
 
+## Hospital planner
+
+The atlas previously suggested the first available center in a low-coverage district. The planner now evaluates every eligible set of one to five new hospitals. With three hospitals at 08:00, switching from maximum storm coverage to leximin trades 216 covered residents for a minimum of 24 residents reached in every district. [Replay the experiment](https://citypulse-port-azure-hk.vercel.app/?planner&goal=fair#r.clear.480).
+
+The initial regression test failed because the solver exports did not exist. The completed suite passed all 33 tests locally, including headless Edge and eight automated accessibility scans. See the README for benchmarks and the distinction between synthetic planning assumptions and the Bengaluru street dataset.
+
 ## Regional release
 
 The brief asked for ten times the scale while keeping earlier experiments. Separate scenario IDs preserve the original 121 intersections. The regional model has 1,600 intersections and 16 times the population. It groups trips by destination to reuse shortest paths. The renderer batches geometry by neighborhood.
