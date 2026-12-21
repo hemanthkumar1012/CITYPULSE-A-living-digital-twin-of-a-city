@@ -162,10 +162,10 @@ export function decode(code){
 // Exact facility placement for a finite shortlist on the bundled street graph.
 export function graphOf({points,links}){
   const g=points.map(()=>[])
-  for(const [a,b] of links){
+  for(const [id,[a,b]] of links.entries()){
     const length=Math.hypot(points[a][0]-points[b][0],points[a][1]-points[b][1])
-    g[a].push([b,length])
-    g[b].push([a,length])
+    g[a].push([b,length,id])
+    g[b].push([a,length,id])
   }
   return g
 }
@@ -416,6 +416,97 @@ export function traceService(net,chosen,speed,offline,index){
   const route=[v]
   while(route.at(-1)!==net.sites[hub])route.push(previous[route.at(-1)])
   return {hub,metres,minutes:1+metres*.06/speed,route:route.reverse()}
+}
+
+// An edge outside a served point's chosen path cannot remove its coverage.
+// Reroute only tree edges used by covered points, once per edge and hub.
+export function roadIndex(data,net,speed,onProgress){
+  if(![12,18,24].includes(speed))throw RangeError('Invalid speed')
+  const graph=graphOf(data)
+  const within=d=>1+d*.06/speed<=5
+  const hubs=net.sites.map((root,i)=>{
+    const prev=[],edge=[]
+    const base=distances(graph,root,prev,edge)
+    const paths=new Map()
+    const failed=net.demand.map((v,j)=>{
+      if(!within(base[v]))return null
+      for(let u=v;u!==root;u=prev[u]){
+        const id=edge[u]
+        if(!paths.has(id))paths.set(id,[])
+        paths.get(id).push(j)
+      }
+      return new Set()
+    })
+    // Distances outside the orphaned shortest-path subtree stay exact.
+    // Seed its boundary from those distances, then solve only inside it.
+    const children=graph.map(()=>[])
+    const branch=new Map()
+    prev.forEach((parent,v)=>{
+      if(within(base[v]))children[parent].push(v)
+      branch.set(edge[v],v)
+    })
+    const local=new Int32Array(graph.length).fill(-1)
+    for(const [id,points] of paths){
+      const vertices=[branch.get(id)]
+      for(let k=0;k<vertices.length;k++){
+        const u=vertices[k]
+        local[u]=k
+        vertices.push(...children[u])
+      }
+      const seed=[]
+      const sub=vertices.map((u,k)=>{
+        const adj=[]
+        let best=Infinity
+        for(const [v,length,road] of graph[u]){
+          if(road===id)continue
+          if(local[v]!==-1)adj.push([local[v],length])
+          else best=Math.min(best,base[v]+length)
+        }
+        if(within(best))seed.push([k,best])
+        return adj
+      })
+      sub.push(seed)
+      const travel=distances(sub,vertices.length)
+      for(const j of points)if(!within(travel[local[net.demand[j]]]))failed[j].add(id)
+      for(const v of vertices)local[v]=-1
+    }
+    onProgress?.(i+1)
+    return failed
+  })
+  return {hubs,speed,segments:data.links.length}
+}
+
+export function roadImpact(index,chosen){
+  const online=[12,...chosen].map(i=>index.hubs[i])
+  const losses={}
+  let served=0
+  for(let j=0;j<online[0].length;j++){
+    const reachable=online.map(h=>h[j]).filter(Boolean)
+    if(!reachable.length)continue
+    served++
+    // All hubs currently serving this point must lose it on the same closure.
+    for(const id of reachable[0]){
+      if(reachable.every(set=>set.has(id)))(losses[id]??=[]).push(j+1)
+    }
+  }
+  const roads=Object.keys(losses).map(Number).sort((a,b)=>losses[b].length-losses[a].length||a-b)
+  const worst=served-(losses[roads[0]]?.length||0)
+  return {chosen,served,worst,roads,losses,totalLoss:roads.reduce((sum,id)=>sum+losses[id].length,0)}
+}
+
+export function roadSearch(index,count){
+  if(![1,2,3].includes(count))throw RangeError('Invalid hub count')
+  const plans=[]
+  function visit(start,ids){
+    if(ids.length===count){
+      const {served,worst,totalLoss}=roadImpact(index,ids)
+      plans.push({chosen:ids,served,worst,totalLoss})
+      return
+    }
+    for(let i=start;i<index.hubs.length;i++)if(i!==12)visit(i+1,[...ids,i])
+  }
+  visit(0,[])
+  return plans.sort((a,b)=>b.worst-a.worst||b.served-a.served||a.totalLoss-b.totalLoss)
 }
 
 export function nearestRoad(data,x,y){

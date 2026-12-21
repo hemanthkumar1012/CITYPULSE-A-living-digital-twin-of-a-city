@@ -1,5 +1,11 @@
 # CityPulse development record
 
+## Road resilience
+
+The earlier lab could inspect a chosen street. The [road study](https://citypulse-port-azure-hk.vercel.app/?lab&scan) now ranks all closures and compares the active hubs with the best worst-case configuration. At 18 km/h, replacing X with Q alongside I raises worst-case reach from 75 to 82 of 144 points, while normal reach falls from 89 to 88.
+
+Regression tests covered tied routes, parallel streets, overlapping service, disconnected points and independent full rerouting. The browser suite verified road 3371, selection of I + Q, replay of road 1741, narrow-screen layout and the 5,528-row CSV. The benchmark and algorithm are documented in README.md.
+
 ## Hospital planner
 
 The atlas previously suggested the first available center in a low-coverage district. The planner now evaluates every eligible set of one to five new hospitals. With three hospitals at 08:00, switching from maximum storm coverage to leximin trades 216 covered residents for a minimum of 24 residents reached in every district. [Replay the experiment](https://citypulse-port-azure-hk.vercel.app/?planner&goal=fair#r.clear.480).

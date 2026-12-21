@@ -1,8 +1,9 @@
-import {buildNetwork,optimize} from '../model.js'
+import {buildNetwork,optimize,roadIndex,roadSearch} from '../model.js'
 import data from '../bengaluru.json' with {type:'json'}
 import {initial,simulate,siteStudy,regionalBase} from '../model.js'
 const net=buildNetwork(data)
 const workloads=[
+  ['Bengaluru road impact index + 276 pairs at 18 km/h',()=>roadSearch(roadIndex(data,net,18),2)],
   ['4,943 hospital combinations across three weather conditions',()=>siteStudy(regionalBase,8)],
   ['Bengaluru graph + 25 shortest-path tables',()=>buildNetwork(data)],
   ['Search 2,024 triples',()=>optimize(net,3,18,'within')],
