@@ -255,3 +255,56 @@ body.port.night #layers button.on{color:#a1ffe0}
 body.port.night .library{background:#112938;color:#fff}
 body.port.night .library :is(a,small,.saves){color:#abffea}
 body.port.night .library button{color:#123;background:#cbf6ee}
+
+body.port #planner{position:fixed;top:154px;left:50%;transform:translateX(-50%);background:#10283d;color:white;padding:11px 17px;box-shadow:0 6px 24px #152c4140;border-radius:24px;font-size:13px;font-weight:650;text-decoration:none;white-space:nowrap}
+body.port #legend:not([hidden])~#planner,body.port:has(#legend:not([hidden])) #planner{display:none}
+@media(max-width:960px){body.port #planner{top:134px}}
+@media(max-width:760px){body.port #planner{top:115px;font-size:11px;padding:8px 12px}}
+body.planning{
+  margin:0;background:#eff4f4;color:#132d3c;font:500 14px 'Inter Variable',sans-serif;
+  *{box-sizing:border-box}
+  header,.intro,.filters,#weather-bars div{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  header{background:#0d2838;color:white;padding:15px max(4vw,(100vw - 1140px)/2)}
+  header a{font-size:20px;letter-spacing:-.6px;color:#92ecd0;text-decoration:none;font-weight:750}
+  header span,small{font-size:11px;font-weight:720;letter-spacing:1.4px}
+  main{max-width:1140px;margin:30px auto;padding:0 12px}
+  h1{font-size:clamp(25px,3vw,39px);letter-spacing:-1.6px;margin:6px 0 0}
+  h2{font-size:24px;letter-spacing:-.7px;margin:7px 0 9px}
+  small{color:#006956}
+  button,select,#apply-sites{font:650 13px 'Inter Variable',sans-serif;padding:12px 15px;border:0;border-radius:10px;cursor:pointer;background:#e5f1f0;color:#123f43;text-decoration:none}
+  #apply-sites:not([href]){display:none}
+  #apply-sites,#site-export{background:#006958;color:white}
+  #loading,.filters,section,aside,details{background:white;border:1px solid #d9e5e6;border-radius:19px;padding:22px;box-shadow:0 5px 18px #14334406}
+  #loading,.filters,details{margin:20px 0}
+  .filters{padding:16px 22px;flex-wrap:wrap}
+  label{display:grid;gap:6px;flex:1;color:#3b5562;font-size:12px;font-weight:650;min-width:0}
+  select{width:100%;min-width:0;background:#f1f5f6;border:1px solid #d3e1e5}
+  #funds{font-weight:750;color:#006958}
+  .panels{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(315px,1fr);gap:18px}
+  aside,section{min-width:0}
+  aside{background:#0e2c3c;color:white}
+  aside small,aside label{color:#9debd5}
+  #matrix{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:18px}
+  #matrix button{display:grid;gap:6px;padding:12px;text-align:left;border:2px solid transparent;background:linear-gradient(to right,#bcead9 var(--coverage),#edf4f4 var(--coverage))}
+  #matrix button.proposed{border-color:#00765f}
+  #matrix button[aria-pressed=true]{background:#006958;color:white}
+  #matrix button[aria-pressed=true] small{color:white}
+  #matrix button:hover:enabled{border-color:#1e5988}
+  #matrix strong{font-size:21px}
+  #matrix small{font-size:11px;letter-spacing:0;color:#23504a}
+  #matrix span{overflow-wrap:anywhere}
+  button:disabled{cursor:default}
+  #unpin:disabled{display:none}
+  p,#summary{line-height:1.55;color:#475e6b;font-size:13px}
+  aside p{color:#c2d9e2;margin-bottom:25px}
+  #weather-bars div{margin:22px 0 8px;text-transform:capitalize;font-size:13px}
+  #weather-bars i{display:flex;border-radius:6px;overflow:hidden;background:#294957;height:12px}
+  #weather-bars em{background:#8ab7d2}
+  #weather-bars em+em{background:#68ebc0}
+  #site-export{background:#99efd2;color:#0f3439;margin-top:14px;width:100%}
+  summary{cursor:pointer;font-weight:700}
+  @media(prefers-reduced-motion:no-preference){#weather-bars em{animation:reach .5s ease both;transform-origin:left}#matrix button{transition:transform .2s}#matrix button:hover:enabled{transform:translateY(-2px)}}
+  @media(max-width:920px){.panels{grid-template-columns:100%}.filters{display:grid;grid-template-columns:1fr 1fr}header span{display:none}}
+  @media(max-width:600px){.intro{align-items:start;flex-direction:column}#matrix{grid-template-columns:1fr 1fr}.filters{grid-template-columns:100%;gap:10px}section,aside,.filters{padding:15px}main{margin-top:20px}header a{font-size:17px}#matrix button{padding:8px}}
+}
+@keyframes reach{from{transform:scaleX(0)}}

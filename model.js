@@ -227,6 +227,10 @@ export const regionalBase={regional:true,weather:'clear',closed:[],metro:[205,62
   health:[210,232,613,984,1029,1391],parks:[]}
 
 export function regionSimulation(plan,hour){
+  return regionalSnapshot(plan,hour,false)
+}
+
+function regionalSnapshot(plan,hour,roadsOnly){
   const {nodes,roads,sites,demand}=region()
   const weather={clear:1,rain:1.3,storm:1.7}[plan.weather]
   const peak=Math.exp(-(((hour-8.5)/2)**2))+Math.exp(-(((hour-17.5)/2.5)**2))
@@ -243,10 +247,11 @@ export function regionSimulation(plan,hour){
       graph[a].push([b,t,i]);graph[b].push([a,t,i])
     })
     if(pass===1){
+      if(roadsOnly)return graph
       // A virtual source connects to all hospitals. Never use metro for an ambulance.
       const previous=[]
       const g=graph.concat([plan.health.map(i=>[i,0])])
-      response=Array.from(distances(g,nodes.length,previous)).slice(0,-1).map(t=>1+.72*t)
+      response=Array.from(distances(g,nodes.length,previous)).slice(0,-1).map(responseMinutes)
       dispatch=nodes.map((_,i)=>{
         if(!Number.isFinite(response[i]))return []
         const path=[i]
@@ -434,5 +439,75 @@ export function report(net,chosen,road){
     }
   }
   return lines.join('\r\n')+'\r\n'
+}
+
+function responseMinutes(t){return 1+.72*t}
+
+export const conditions=['clear','rain','storm']
+
+// Hospitals never change commute loads. Freeze each weather-specific road graph,
+// then encode the centers within ten minutes of each uncovered junction as bits.
+export function siteStudy(plan,hour){
+  if(!plan.regional||!Number.isFinite(hour)||hour<0||hour>=24)throw RangeError('Invalid regional snapshot')
+  const {nodes,sites:centers}=region()
+  const sites=centers.filter(i=>typeof edit(plan,'health',i)!=='string')
+  const limit=Math.min(5,sites.length,Math.floor((400-spend(plan))/cost.health))
+  const tables=conditions.map(weather=>{
+    const graph=regionalSnapshot({...plan,weather},hour,true)
+    const base=distances(graph.concat([plan.health.map(i=>[i,0])]),nodes.length)
+    const routes=sites.map(i=>distances(graph,i))
+    const covered=districts.map(()=>0)
+    const groups=districts.map(()=>new Map())
+    nodes.forEach(({district},i)=>{
+      if(responseMinutes(base[i])<=10){covered[district]+=24;return}
+      let bits=0
+      routes.forEach((r,j)=>{if(responseMinutes(r[i])<=10)bits|=1<<j})
+      const group=groups[district]
+      if(bits)group.set(bits,(group.get(bits)||0)+24)
+    })
+    return {weather,covered,groups:groups.map(g=>[...g])}
+  })
+  function evaluateSet(mask,count){
+    const p={mask,count,totals:{}}
+    for(const {weather,covered,groups} of tables){
+      const values=covered.slice()
+      for(let i=0;i<groups.length;i++){
+        for(const [bits,n] of groups[i])if(bits&mask)values[i]+=n
+      }
+      p[weather]=values
+      p.totals[weather]=values.reduce((a,b)=>a+b,0)
+    }
+    p.fair=p.storm.slice().sort((a,b)=>a-b)
+    return p
+  }
+  const plans=[]
+  function enumerate(start,mask,count){
+    if(count)plans.push(evaluateSet(mask,count))
+    if(count>=limit)return
+    for(let j=start;j<sites.length;j++)enumerate(j+1,mask|(1<<j),count+1)
+  }
+  enumerate(0,0,0)
+  return {sites,limit,plans,base:evaluateSet(0,0)}
+}
+
+// Leximin maximizes coverage in the worst-served district, then the next worst.
+export function rankSites(study,count,goal,required=0){
+  if(![...conditions,'fair'].includes(goal))throw RangeError('Unknown objective')
+  return study.plans.filter(p=>p.count===count&&(p.mask&required)===required).sort((a,b)=>{
+    if(goal==='fair'){
+      for(let i=0;i<a.fair.length;i++)if(a.fair[i]!==b.fair[i])return b.fair[i]-a.fair[i]
+    }else if(a.totals[goal]!==b.totals[goal])return b.totals[goal]-a.totals[goal]
+    return b.totals.storm-a.totals.storm||b.totals.clear-a.totals.clear||a.mask-b.mask
+  })
+}
+
+export function sitePlan(plan,sites,mask){
+  if(!Number.isInteger(mask)||mask<=0||mask>=2**sites.length)throw RangeError('Invalid selection')
+  return sites.reduce((next,site,j)=>{
+    if(!(mask&(1<<j)))return next
+    const updated=edit(next,'health',site)
+    if(typeof updated==='string')throw RangeError(updated)
+    return updated
+  },plan)
 }
 

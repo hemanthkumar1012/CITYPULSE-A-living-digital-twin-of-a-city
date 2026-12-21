@@ -1,5 +1,31 @@
 # CityPulse · Port Azure
 
+**An interactive 3D city simulator and facility location optimizer.** Explore how infrastructure decisions affect travel and emergency access across a fictional region. A separate lab uses OpenStreetMap streets in Bengaluru with synthetic demand.
+
+[Try the hospital planner](https://citypulse-port-azure-hk.vercel.app/?planner&goal=fair#r.clear.480) · [Explore in 3D](https://citypulse-port-azure-hk.vercel.app/) · [Bengaluru lab](https://citypulse-port-azure-hk.vercel.app/?lab) · [Automated checks](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/actions)
+
+## A 60-second experiment
+
+Open the planner at 08:00. Spend $90M on three hospitals. Change the goal from **Least served first** to **Most people · Storm**. Notice which district loses coverage. Require Airport by selecting its tile, compare the alternatives, then open a plan in 3D. Share a study with its exact settings or export every ranked alternative as CSV.
+
+| Storm scenario | Residents reached in 10 minutes | Lowest district coverage |
+| --- | ---: | ---: |
+| Existing hospitals | 7,920 | 0% |
+| Maximize total coverage | 11,952 | 0% |
+| Prioritize least-served districts | 11,736 | 1% |
+
+![Hospital planner with the least-served districts prioritized](planner.jpg)
+
+### How the optimizer works
+
+- **Model.** The 16 districts each have one candidate center. An existing metro stop occupies one center. With 15 free centers, choosing one through five hospitals yields 4,943 feasible combinations, including 455 three-site options.
+- **Algorithm.** A Web Worker builds a congestion-weighted road graph per weather condition. Hospital placement does not alter trip demand. This lets the solver reuse Dijkstra distances, encode reachable centers as bit masks and count each resident once, even when hospitals overlap.
+- **Objectives.** Maximize total coverage under one weather condition, or maximize the sorted vector of storm district counts from lowest to highest (leximin). Ties favor storm totals, clear totals, then stable site order. The selector lists the top 20. CSV includes all feasible alternatives.
+- **Validation.** [Model tests](test/planner.test.js) compare every single-site choice against a full simulation in each weather condition. Multi-site tests replay a closure and a new metro stop. [Browser tests](test/browser.test.js) exercise the planner, accessibility, link replay, exports, mobile layout and 3D handoff.
+- **Performance.** On Windows x64 with Node 24.21.0, the baseline study took 159.56 ms median and 195.33 ms p95 across 20 samples after two warmups. Run `npm run bench` to reproduce. These times cover model computation only. Browser startup, rendering and data transfer are separate.
+
+The results are simulated. The optimizer evaluates district centers only and assumes unlimited hospital capacity. It is intended for education.
+
 ## Regional planning studio
 
 [Open the region](https://citypulse-port-azure-hk.vercel.app/) or [replay a storm scenario](https://citypulse-port-azure-hk.vercel.app/#r.storm.480.closed-1367.health-1425). The new default covers 16 districts, 38,400 fictional residents, 1,600 intersections, 3,088 roads and eight bridges. Spend up to $400M.
