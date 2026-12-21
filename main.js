@@ -6,7 +6,11 @@ import {initial,spend,edit,cost,roads,encode,decode,buildNetwork,evaluate,optimi
 
 import {conditions,rankSites,sitePlan,siteStudy,roadIndex,roadImpact,roadSearch} from './model.js'
 
-if(new URLSearchParams(location.search).has('planner')){
+import {coolingHubs,coolingStudy,distances} from './model.js'
+
+if(new URLSearchParams(location.search).has('cooling')){
+  import('./bengaluru.json').then(({default:data})=>startCooling(data)).catch(error=>{console.error(error);unavailable(true)})
+}else if(new URLSearchParams(location.search).has('planner')){
   startPlanner()
 }else if(new URLSearchParams(location.search).has('lab')){
   import('./bengaluru.json').then(({default:data})=>startLab(data)).catch(()=>unavailable(true))
@@ -834,4 +838,168 @@ function startPlanner(){
     }
     rank(params.get('rank'))
   }
+}
+
+function startCooling(data){
+  const $=s=>document.querySelector(s)
+  document.title='Cooling access · CityPulse'
+  document.body.className='cooling'
+  document.body.replaceChildren($('#cooling-view').content.cloneNode(true))
+  const net=buildNetwork(data),letter=i=>String.fromCharCode(65+i)
+  const point=v=>data.points[v].join(' ')
+  const params=new URLSearchParams(location.search)
+  const inspect=$('#cool-point'),pop=$('#pop'),hour=$('#hour')
+  for(const id of coolingHubs)$('#off').add(new Option('Center '+letter(id),id))
+  net.sites.forEach((_,id)=>{if(!coolingHubs.includes(id))pop.add(new Option('Site '+letter(id),id))})
+  net.demand.forEach((_,i)=>inspect.add(new Option('Point '+(i+1),i+1)))
+  const fields=['speed','minutes','seats','off','pop','cool-point']
+  for(const id of fields){
+    const input=$('#'+id)
+    if([...input.options].some(o=>o.value===params.get(id)))input.value=params.get(id)
+  }
+  if(/^(9|1[0-9])$/.test(params.get('hour')))hour.value=params.get('hour')
+  $('#cool-streets').innerHTML='<path d="'+data.links.map(([a,b])=>'M'+point(a)+'L'+point(b)).join('')+'"/>'
+  const previous=new Map()
+  function path(hub,v){
+    if(!previous.has(hub)){
+      const prev=[]
+      distances(net.graph,net.sites[hub],prev)
+      previous.set(hub,prev)
+    }
+    const prev=previous.get(hub)
+    let d='M'+point(v)
+    while(v!==net.sites[hub]){v=prev[v];d+='L'+point(v)}
+    return d
+  }
+  let study,active,options,key=0,worker,timer,timeout
+  let motion=!matchMedia('(prefers-reduced-motion: reduce)').matches
+  function setMotion(){
+    document.body.classList.toggle('still',!motion)
+    $('#motion').textContent=motion?'Pause motion':'Animate routes'
+  }
+  setMotion()
+  $('#motion').onclick=()=>{motion=!motion;setMotion()}
+  function pause(){
+    clearInterval(timer);timer=null;$('#cool-play').textContent='Play day'
+  }
+  $('#cool-play').onclick=()=>{
+    if(timer)return pause()
+    $('#cool-play').textContent='Pause day'
+    timer=setInterval(()=>{
+      if(!study||document.hidden)return
+      hour.value=+hour.value===19?9:+hour.value+1
+      request()
+    },1650)
+  }
+  function request(){
+    key++
+    study=null
+    clearTimeout(timeout)
+    options=Object.fromEntries(['hour','speed','minutes','seats','off'].map(id=>[id,+$('#'+id).value]))
+    $('#hour-label').textContent=String(options.hour).padStart(2,'0')+':00'
+    $('#recommend').disabled=$('#cool-export').disabled=$('#cool-copy').disabled=true
+    $('#cool-numbers').setAttribute('aria-busy','true')
+    if(worker){
+      worker.postMessage({options,key,network:key===1?{paths:net.paths,demand:net.demand,sites:net.sites}:null})
+      timeout=setTimeout(fallback,5000)
+    }else fallback()
+  }
+  function fallback(){
+    worker?.terminate();worker=null
+    accept({key,study:coolingStudy(net,options)})
+  }
+  function accept(result){
+    if(result.key!==key)return
+    clearTimeout(timeout)
+    study=result.study
+    $('#cool-numbers').setAttribute('aria-busy','false')
+    $('#cool-export').disabled=$('#cool-copy').disabled=false
+    render()
+  }
+  function render(){
+    if(!study)return
+    const {ranked,demand,base}=study,best=ranked[0]
+    active=ranked.find(p=>p.id===+pop.value)||base
+    const {seated,far,full,hubs,flows,loads}=active
+    const focused=+inspect.value-1
+    const query=new URLSearchParams('cooling')
+    for(const id of ['hour',...fields])if($('#'+id).value)query.set(id,$('#'+id).value)
+    history.replaceState(null,'','?'+query)
+    $('#cool-numbers').innerHTML='<strong>'+seated+'</strong> of '+(seated+far+full)+' seated<div><span>'+far+' too far</span><span>'+full+' blocked by capacity</span></div>'
+    $('#recommend').disabled=active===best
+    $('#recommend').textContent=(active===best?'Using':'Open')+' best site '+letter(best.id)+' · +'+(best.seated-base.seated)+' seats filled'
+    $('#trade').textContent=(active===base?'Five fixed sites · '+hubs.length+' open':'Site '+letter(active.id)+' · +'+(seated-base.seated)+' seated vs no pop-up')+' · '+(seated?(active.metres/seated*.06/options.speed).toFixed(1)+' min average walk':'No assigned walks')
+    const meters=$('#occupancy')
+    if(meters.children.length!==hubs.length)meters.innerHTML=hubs.map(()=>'<div><b></b><i><em></em></i><span></span></div>').join('')
+    hubs.forEach((hub,i)=>{
+      const row=meters.children[i]
+      row.firstChild.textContent=letter(hub)
+      row.querySelector('em').style.width=100*loads[i]/options.seats+'%'
+      row.lastChild.textContent=loads[i]+' / '+options.seats
+    })
+    const routes=[],gaps=[]
+    net.demand.forEach((v,i)=>{
+      const [x,y]=data.points[v]
+      const gap=demand[i]-flows[i].reduce((a,b)=>a+b,0)
+      const far=hubs.every(h=>net.paths[h][v]>options.minutes*options.speed*1000/60)
+      const r=18+demand[i]*2
+      const shape=far?'<path d="M0 -34L34 28H-34Z" fill="#ff946c"/>':gap?
+        '<rect x="-24" y="-24" width="48" height="48" transform="rotate(45)" fill="#ffd36b"/>':
+        '<circle r="'+r+'" fill="#7ae6ce"/>'
+      gaps.push('<g transform="translate('+x+' '+y+')"><title>Point '+(i+1)+' · '+gap+' unmet</title>'+shape+(focused===i?'<circle r="63" fill="none" stroke="white" stroke-width="11"/>':'')+'</g>')
+      if(focused>=0&&focused!==i)return
+      const info=[]
+      flows[i].forEach((n,j)=>{
+        if(!n)return
+        const h=hubs[j]
+        routes.push('<path d="'+path(h,v)+'" stroke-width="'+(focused===i?19:6+n)+'"/>')
+        info.push(n+' to '+letter(h)+' ('+(net.paths[h][v]*.06/options.speed).toFixed(1)+' min)')
+      })
+      if(focused===i)$('#point-label').textContent=[...info,...(gap?[gap+(far?' too far':' without a seat')]:[])].join(' · ')
+    })
+    if(focused<0)$('#point-label').textContent='Select a point to trace its allocation.'
+    $('#walks').innerHTML=routes.join('')
+    $('#gaps').innerHTML=gaps.join('')
+    $('#centers').innerHTML=hubs.map(h=>{
+      const [x,y]=data.points[net.sites[h]]
+      return '<g transform="translate('+x+' '+y+')"><circle class="wave" r="90"/><circle r="69" fill="'+(h===active.id?'#ffd36b':'white')+'"/><text y="29">'+letter(h)+'</text></g>'
+    }).join('')
+  }
+  $('#heat-map').onclick=e=>{
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('#heat-map').getScreenCTM().inverse())
+    let min=110
+    inspect.value=''
+    net.demand.forEach((v,i)=>{
+      const [x,y]=data.points[v],d=Math.hypot(x-p.x,y-p.y)
+      if(d<min){min=d;inspect.value=String(i+1)}
+    })
+    render()
+  }
+  $('#recommend').onclick=()=>{pause();pop.value=String(study.ranked[0].id);render()}
+  for(const id of fields)$('#'+id).onchange=()=>{pause();if(id==='pop'||id==='cool-point')render();else request()}
+  hour.oninput=()=>{pause();request()}
+  $('#cool-copy').onclick=async()=>{
+    pause()
+    try{await navigator.clipboard.writeText(location.href);$('#cool-copy').textContent='Link copied';setTimeout(()=>$('#cool-copy').textContent='Share study',1600)}
+    catch{prompt('Copy study link',location.href)}
+  }
+  $('#cool-export').onclick=()=>{
+    pause()
+    const rows=[['hour','speed_kmh','limit_min','seats_per_site','point','demand','too_far','no_seat',...active.hubs.map(letter)].join(',')]
+    active.flows.forEach((row,i)=>{
+      const unmet=study.demand[i]-row.reduce((a,b)=>a+b,0)
+      const far=active.hubs.every(h=>net.paths[h][net.demand[i]]>options.minutes*options.speed*1000/60)
+      rows.push([options.hour,options.speed,options.minutes,options.seats,i+1,study.demand[i],far?unmet:0,far?0:unmet,...row].join(','))
+    })
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}))
+    a.download='cooling-assignments.csv';a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
+  try{
+    worker=new Worker(new URL('./cooling-worker.js',import.meta.url),{type:'module'})
+    worker.onmessage=e=>accept(e.data)
+    worker.onerror=fallback
+  }catch{}
+  request()
 }

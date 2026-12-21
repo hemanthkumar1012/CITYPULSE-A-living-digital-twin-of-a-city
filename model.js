@@ -602,3 +602,83 @@ export function sitePlan(plan,sites,mask){
   },plan)
 }
 
+// Fictional cooling centers on the existing Bengaluru candidate grid.
+export const coolingHubs=[6,8,12,16,18]
+
+// Successive shortest augmenting paths. Reverse edges allow a previous
+// assignment to move, avoiding the capacity traps of nearest-first routing.
+export function allocateCooling(costs,demand,capacity){
+  const n=demand.length,m=capacity.length,source=n+m,sink=source+1
+  const graph=Array.from({length:sink+1},()=>[])
+  function edge(u,v,left,weight){
+    const forward={v,left,weight,back:graph[v].length}
+    graph[u].push(forward)
+    const reverse={v:u,left:0,weight:-weight,back:graph[u].length-1}
+    graph[v].push(reverse)
+    return reverse
+  }
+  let far=0,total=0,seated=0,metres=0
+  capacity.forEach((slots,j)=>edge(n+j,sink,slots,0))
+  const assignments=costs.map((row,i)=>{
+    total+=demand[i]
+    if(!row.some(Number.isFinite))far+=demand[i]
+    edge(source,i,demand[i],0)
+    return row.map((distance,j)=>Number.isFinite(distance)?edge(i,n+j,demand[i],distance):null)
+  })
+  const distance=new Float64Array(graph.length),prev=new Array(graph.length),queued=new Uint8Array(graph.length)
+  while(true){
+    distance.fill(Infinity)
+    distance[source]=0
+    const queue=[source]
+    for(let k=0;k<queue.length;k++){
+      const u=queue[k]
+      queued[u]=0
+      if(u===sink)continue
+      for(const e of graph[u]){
+        if(!e.left||distance[u]+e.weight>=distance[e.v])continue
+        distance[e.v]=distance[u]+e.weight
+        prev[e.v]=e
+        if(!queued[e.v]){queued[e.v]=1;queue.push(e.v)}
+      }
+    }
+    if(!Number.isFinite(distance[sink]))break
+    let amount=Infinity
+    for(let v=sink;v!==source;){
+      const e=prev[v]
+      amount=Math.min(amount,e.left)
+      v=graph[v][e.back].v
+    }
+    for(let v=sink;v!==source;){
+      const e=prev[v],back=graph[v][e.back]
+      e.left-=amount
+      back.left+=amount
+      v=back.v
+    }
+    seated+=amount
+    metres+=amount*distance[sink]
+  }
+  const flows=assignments.map(row=>row.map(e=>e?.left||0))
+  const loads=capacity.map((_,j)=>flows.reduce((sum,row)=>sum+row[j],0))
+  return {flows,loads,seated,far,full:total-seated-far,metres}
+}
+
+export function coolingStudy(net,{hour,speed,minutes,seats,off}){
+  if(!Number.isInteger(hour)||hour<9||hour>19||![3,4,5].includes(speed)||![10,15,20].includes(minutes)||
+    ![40,70,100,150].includes(seats)||!(off===-1||coolingHubs.includes(off)))throw RangeError('Invalid cooling scenario')
+  const peak=Math.exp(-(((hour-14)/3)**2))
+  const demand=net.demand.map((_,i)=>Math.round(1+peak*(2+(i*13%7))))
+  const open=coolingHubs.filter(id=>id!==off)
+  const limit=speed*1000*minutes/60
+  function score(hubs){
+    const costs=net.demand.map(v=>hubs.map(id=>{
+      const d=net.paths[id][v]
+      return d<=limit?Math.round(d):Infinity
+    }))
+    return {hubs,...allocateCooling(costs,demand,hubs.map(()=>seats))}
+  }
+  const base=score(open)
+  const ranked=net.sites.flatMap((_,id)=>coolingHubs.includes(id)?[]:[{id,...score([...open,id])}])
+  ranked.sort((a,b)=>b.seated-a.seated||a.metres-b.metres||a.id-b.id)
+  return {base,demand,ranked}
+}
+
