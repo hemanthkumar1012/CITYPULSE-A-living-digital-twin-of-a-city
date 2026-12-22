@@ -4,6 +4,16 @@
 
 [Try the hospital planner](https://citypulse-port-azure-hk.vercel.app/?planner&goal=fair#r.clear.480) · [Explore in 3D](https://citypulse-port-azure-hk.vercel.app/) · [Bengaluru lab](https://citypulse-port-azure-hk.vercel.app/?lab) · [Automated checks](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/actions)
 
+## Which site holds up when a cooling center closes?
+
+[Run the closure drill](https://citypulse-port-azure-hk.vercel.app/?cooling&hour=14&speed=4&minutes=10&seats=70&flex=25&risk=2&pop=2&off=18). At 14:00 with 70 seats per site, a ten-minute walk at 4 km/h and 25% transferable capacity, both Y and C seat 420 visitors when all centers open. With S closed, Y seats 340 and C seats 346. Without a pop-up the minimum is 280.
+
+Press **Play closures** to cycle through five independent failures or pick a case to jump to the map. Pink rings mark points where fewer visitors receive seats than with the same plan fully open. Select a local drop to trace it. Priority points instead count unmet visits across all five closures, including chronic gaps. Click a priority point to see its largest shortfall.
+
+The planner ranks 20 pop-ups by minimum attendance, then summed attendance across closures, normal attendance, normal walking distance and site ID. Each test assumes the pop-up stays open and starts from a fresh allocation. Download all 126 results as CSV. This educational model uses hypothetical locations and visitors. It cannot identify real shelters or forecast availability.
+
+![CityPulse closure drill](closures.jpg)
+
 ## Can we reach more people with the same 200 seats?
 
 [Try the seat planner](https://citypulse-port-azure-hk.vercel.app/?cooling&speed=3&minutes=10&seats=40&flex=25). At 14:00, shifting three seats from I and seven from M to G raises modeled attendance from 179 to 189. Mean walking time rises from 5.26 to 5.43 minutes. Download the seat plan to inspect each transfer.

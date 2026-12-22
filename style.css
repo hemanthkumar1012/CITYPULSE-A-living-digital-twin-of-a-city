@@ -439,3 +439,33 @@ body.cooling{
   @media(max-width:760px){#day-bars{grid-template-columns:repeat(4,1fr)}}
 }
 @keyframes day-rise{from{transform:scaleY(0)}}
+body.cooling{
+  .risk-actions,#risk-points,#risk-loss{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  #risk-loss:not(:empty){margin-bottom:10px}
+  #risk-loss button{background:#ffe4ec;color:#742343}
+  #loss-key{color:#ffd5ee;font-size:13px;margin:8px 0}
+  &:not(.still) .loss-ring{animation:loss-pulse 1.8s ease-in-out infinite alternate}
+  #risk-demo,#risk-play{background:#ffdf9b;color:#513000}
+  #risk{margin-top:16px;background:#fff;color:#123349;padding:22px;border-top:4px solid #008574}
+  #risk small{color:#006758}
+  #risk-run{background:#006758;color:white}
+  #risk-stats,#risk-bars{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+  #risk-stats div{display:grid;gap:6px;background:#eaf3f4;border-radius:12px;padding:14px}
+  #risk-stats div:last-child{background:#11334a;color:#9af8d8}
+  #risk-stats strong,#risk-bars strong{font-size:24px}
+  #risk-stats span{font-size:13px;font-weight:500}
+  #risk-bars{grid-template-columns:repeat(6,1fr)}
+  #risk-bars button{display:grid;gap:8px;text-align:left;background:#edf4f4;color:#163a50}
+  #risk-bars button[aria-pressed=true]{background:#11334a;color:white;outline:3px solid #0d987f}
+  #risk-bars i{height:8px;background:#b2cfce;border-radius:6px;overflow:hidden}
+  #risk-bars em{display:block;background:#007c68;height:100%}
+  #risk-bars [aria-pressed=true] em{background:#ffcd75}
+  &:not(.still) #risk-bars em{animation:seat-fill .6s ease-out;transform-origin:left}
+  &:not(.still) #closed-marker circle{animation:alert-ring 1.8s ease-out infinite}
+  &:not(.still) #risk-bars [aria-pressed=true]{animation:case-focus .4s ease-out}
+  @media(max-width:860px){#risk-bars{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:620px){#risk{padding:14px}#risk-bars{grid-template-columns:repeat(2,1fr)}#risk-stats{grid-template-columns:1fr}#risk-stats div{gap:3px;padding:10px}}
+}
+@keyframes alert-ring{0%{stroke-width:36;stroke-opacity:.45}100%{stroke-width:9;stroke-opacity:1}}
+@keyframes case-focus{from{transform:translateY(5px)}}
+@keyframes loss-pulse{from{transform:scale(.9)}to{transform:scale(1.28)}}
