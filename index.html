@@ -38,9 +38,26 @@
       <button id="recommend" disabled>Finding best site…</button>
       <p id="trade"></p>
       <div id="occupancy"></div>
+      <div class="flex-tools">
+        <label>Transfer limit per center<select id="flex"><option value="0">Fixed seats</option><option value="10">10% flexible</option><option value="25">25% flexible</option><option value="50">50% flexible</option></select></label>
+        <button id="seat-demo">Try 200 seats</button>
+      </div>
     </aside>
   </div>
+  <section id="seat-study" aria-label="Seat allocation comparison">
+    <div class="seat-header"><div><small>INVESTMENT COMPARISON</small><h2>Move seats or open a center?</h2></div><button id="move-export" disabled>Download seat plan ↓</button></div>
+    <div id="seat-cards"></div>
+    <p id="seat-impact" role="status"></p>
+    <div id="move-list"></div>
+    <div class="seat-header day-header">
+      <div><small>09:00 – 19:00</small><h2>One pop-up for the whole day</h2></div>
+      <button id="day-run">Compare all locations</button>
+    </div>
+    <p id="day-result" role="status"></p>
+    <div id="day-bars"></div>
+  </section>
   <details><summary>How the experiment works · sources and limits</summary>
+    <p>Each open site may lend or receive up to its transfer limit, rounded down. The total stays fixed unless you add a pop-up. The model first maximizes seats filled, then minimizes total walking meters, then minimizes seats moved. Suggested transfers assume available space, staff and transport. Each hour starts from the original layout. These are separate scenarios, not a cumulative relocation schedule.</p>
     <p>The <a href="https://cdn.s3waas.gov.in/s33621f1454cacf995530ea53652ddf8fb/uploads/2024/09/2024090646.pdf#page=59">Bengaluru district disaster plan</a> describes cooling centers. <a href="https://www.who.int/tools/accessmod-geographic-access-to-health-care">WHO AccessMod</a> distinguishes travel access from capacity gaps. This independent experiment uses neither official facility locations nor occupancy records.</p>
     <p>Five hypothetical centers serve 144 synthetic demand points. Demand peaks at 14:00. Each hour is an independent snapshot. The allocator maximizes visitors seated within the walk limit, then minimizes total walking distance rounded per trip to the nearest meter. It tests 20 pop-up sites with the same seat count. Ties use site order.</p>
     <p>Each symbol shows the gap at a point, including partially served groups. Full means that reachable centers cannot seat everyone. Too far means no open center is within range. Lines animate assigned routes, without representing measured traffic or walking speeds. Streets use a July 2026 extract with two-way travel and no sidewalk, shade, crossing, mobility or heat exposure measurements. Educational use only.</p>

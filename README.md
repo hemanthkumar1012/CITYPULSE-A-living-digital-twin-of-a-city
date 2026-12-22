@@ -4,6 +4,14 @@
 
 [Try the hospital planner](https://citypulse-port-azure-hk.vercel.app/?planner&goal=fair#r.clear.480) · [Explore in 3D](https://citypulse-port-azure-hk.vercel.app/) · [Bengaluru lab](https://citypulse-port-azure-hk.vercel.app/?lab) · [Automated checks](https://github.com/hemanthkumar1012/CITYPULSE-A-living-digital-twin-of-a-city/actions)
 
+## Can we reach more people with the same 200 seats?
+
+[Try the seat planner](https://citypulse-port-azure-hk.vercel.app/?cooling&speed=3&minutes=10&seats=40&flex=25). At 14:00, shifting three seats from I and seven from M to G raises modeled attendance from 179 to 189. Mean walking time rises from 5.26 to 5.43 minutes. Download the seat plan to inspect each transfer.
+
+Select **Compare all locations** to rank 20 possible pop-ups across 09:00–19:00. Click a bar to inspect that hour on the map. Site B adds 40 seats and raises peak attendance to 238. The simulation resets capacity every hour and allows repeat visitors. It omits setup time, transport costs and staffing constraints. All demand is synthetic.
+
+![Cooling access, seat transfers and hourly comparison](seats.jpg)
+
 ## Can everyone reach a cooling center with an open seat?
 
 [Play the heat response simulation](https://citypulse-port-azure-hk.vercel.app/?cooling). At 14:00 the scenario has 867 synthetic visitors. At 4 km/h with a 15-minute walk limit, 219 visitors are outside the catchment. Another 148 are close enough but lack a seat. Open pop-up T to increase seated visitors from 500 to 600. Play the day, change the walk limit or close a center. Inspect an individual point, share a snapshot or download assignments.

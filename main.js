@@ -6,7 +6,7 @@ import {initial,spend,edit,cost,roads,encode,decode,buildNetwork,evaluate,optimi
 
 import {conditions,rankSites,sitePlan,siteStudy,roadIndex,roadImpact,roadSearch} from './model.js'
 
-import {coolingHubs,coolingStudy,distances} from './model.js'
+import {coolingHubs,coolingStudy,coolingDay,distances} from './model.js'
 
 if(new URLSearchParams(location.search).has('cooling')){
   import('./bengaluru.json').then(({default:data})=>startCooling(data)).catch(error=>{console.error(error);unavailable(true)})
@@ -852,7 +852,7 @@ function startCooling(data){
   for(const id of coolingHubs)$('#off').add(new Option('Center '+letter(id),id))
   net.sites.forEach((_,id)=>{if(!coolingHubs.includes(id))pop.add(new Option('Site '+letter(id),id))})
   net.demand.forEach((_,i)=>inspect.add(new Option('Point '+(i+1),i+1)))
-  const fields=['speed','minutes','seats','off','pop','cool-point']
+  const fields=['speed','minutes','seats','off','flex','pop','cool-point']
   for(const id of fields){
     const input=$('#'+id)
     if([...input.options].some(o=>o.value===params.get(id)))input.value=params.get(id)
@@ -895,7 +895,16 @@ function startCooling(data){
     key++
     study=null
     clearTimeout(timeout)
-    options=Object.fromEntries(['hour','speed','minutes','seats','off'].map(id=>[id,+$('#'+id).value]))
+    options=Object.fromEntries(['hour','speed','minutes','seats','off','flex'].map(id=>[id,+$('#'+id).value]))
+    const signature=[options.speed,options.minutes,options.seats,options.off,options.flex].join(',')
+    if(signature!==daySignature){
+      daySignature=signature
+      stopDay()
+      $('#day-bars').replaceChildren()
+      $('#day-result').textContent='Rank sites by total seats filled across 11 hourly snapshots. Seats can be reassigned each hour.'
+    }
+    $('#move-export').disabled=true
+    $('#seat-cards').replaceChildren()
     $('#hour-label').textContent=String(options.hour).padStart(2,'0')+':00'
     $('#recommend').disabled=$('#cool-export').disabled=$('#cool-copy').disabled=true
     $('#cool-numbers').setAttribute('aria-busy','true')
@@ -934,9 +943,10 @@ function startCooling(data){
     hubs.forEach((hub,i)=>{
       const row=meters.children[i]
       row.firstChild.textContent=letter(hub)
-      row.querySelector('em').style.width=100*loads[i]/options.seats+'%'
-      row.lastChild.textContent=loads[i]+' / '+options.seats
+      row.querySelector('em').style.width=100*loads[i]/active.capacity[i]+'%'
+      row.lastChild.textContent=loads[i]+' / '+active.capacity[i]
     })
+    drawAllocation()
     const routes=[],gaps=[]
     net.demand.forEach((v,i)=>{
       const [x,y]=data.points[v]
@@ -965,6 +975,98 @@ function startCooling(data){
       return '<g transform="translate('+x+' '+y+')"><circle class="wave" r="90"/><circle r="69" fill="'+(h===active.id?'#ffd36b':'white')+'"/><text y="29">'+letter(h)+'</text></g>'
     }).join('')
   }
+  function drawAllocation(){
+    const {base,ranked}=study,best=ranked[0]
+    const {seats,flex}=options
+    const cards=$('#seat-cards')
+    cards.replaceChildren()
+    for(const [title,plan,slots] of [
+      ['Fixed centers',base.fixed,base.hubs.length*seats],
+      ['Same seats · '+flex+'% flexible',base,base.hubs.length*seats],
+      ['Add site '+letter(best.id)+' · '+flex+'% flexible',best,best.hubs.length*seats]
+    ]){
+      const card=document.createElement('div')
+      const avg=plan.seated?(plan.metres/plan.seated*.06/options.speed).toFixed(1)+' min walk':'No walks'
+      card.innerHTML='<b>'+title+'</b><strong>'+plan.seated+' <span>of '+slots+' seats filled</span></strong><i><em style="width:'+100*plan.seated/(best.hubs.length*seats)+'%"></em></i><span>'+avg+' on average</span>'
+      cards.append(card)
+    }
+    const changes=active.transfers
+    const gain=active.seated-active.fixed.seated
+    const average=p=>p.seated?(p.metres/p.seated*.06/options.speed).toFixed(2):'—'
+    $('#seat-impact').textContent=flex?
+      'Selected layout · Move '+active.moves+' seats for '+gain+' additional visitors. Average walk changes from '+average(active.fixed)+' to '+average(active)+' minutes with the same centers.':
+      'Choose a transfer limit or try the 200-seat example to see how far the existing seats can go.'
+    const list=$('#move-list')
+    list.replaceChildren()
+    for(const {from,to,count} of changes){
+      const tag=document.createElement('span')
+      tag.textContent=letter(active.hubs[from])+' → '+letter(active.hubs[to])+' · '+count+(count===1?' seat':' seats')
+      list.append(tag)
+    }
+    $('#move-export').disabled=false
+    $('#move-export').onclick=()=>{
+      pause()
+      const lines=['hour,site,limit_percent,initial_seats,planned_seats,filled_seats,send_to']
+      active.hubs.forEach((id,i)=>{
+        const transfers=changes.filter(t=>t.from===i).map(t=>letter(active.hubs[t.to])+' '+t.count).join('|')
+        lines.push([options.hour,letter(id),flex,seats,active.capacity[i],active.loads[i],transfers].join(','))
+      })
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}))
+      a.download='cooling-seat-plan.csv';a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+    }
+  }
+  let dayWorker,dayTimeout,daySignature
+  const runDay=$('#day-run')
+  function stopDay(){
+    dayWorker?.terminate()
+    dayWorker=null
+    clearTimeout(dayTimeout)
+    runDay.disabled=false
+  }
+  runDay.onclick=()=>{
+    pause()
+    runDay.disabled=true
+    const settings=options
+    const result=$('#day-result'),bars=$('#day-bars')
+    result.textContent='Checking every site from 09:00 to 19:00…'
+    function show([best]){
+      stopDay()
+      const gain=best.seated-best.rows.reduce((n,r)=>n+r.base,0)
+      result.textContent='Site '+letter(best.id)+' · '+gain+' extra seats filled across 11 snapshots. Counts can include repeat visitors. Seats reset each hour. Select an hour to inspect the map.'
+      const peak=Math.max(1,...best.rows.map(r=>r.seated))
+      bars.replaceChildren(...best.rows.map(({hour:h,seated,base,unmet})=>{
+        const button=document.createElement('button')
+        const time=String(h).padStart(2,'0')+':00'
+        button.title=time+' · '+seated+' seated with site '+letter(best.id)+', '+(seated-base)+' extra, '+unmet+' unserved'
+        button.innerHTML='<b>'+seated+'</b><i style="height:'+Math.round(76*seated/peak)+'px"></i>'+time
+        button.onclick=()=>{
+          pause()
+          hour.value=h
+          pop.value=best.id
+          request()
+          $('#cool-numbers').scrollIntoView({block:'center'})
+        }
+        return button
+      }))
+    }
+    const local=()=>show(coolingDay(net,settings))
+    try{
+      const job=new Worker(new URL('./cooling-worker.js',import.meta.url),{type:'module'})
+      dayWorker=job
+      job.onmessage=e=>{if(dayWorker===job)show(e.data)}
+      job.onerror=()=>{if(dayWorker===job)local()}
+      dayTimeout=setTimeout(local,10000)
+      job.postMessage({day:true,options:settings,network:{paths:net.paths,demand:net.demand,sites:net.sites}})
+    }catch{local()}
+  }
+  $('#seat-demo').onclick=()=>{
+    pause()
+    for(const [id,value] of Object.entries({hour:14,speed:3,minutes:10,seats:40,off:-1,flex:25,pop:-1,'cool-point':''}))$('#'+id).value=value
+    request()
+    $('#seat-study').scrollIntoView({block:'nearest'})
+  }
   $('#heat-map').onclick=e=>{
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('#heat-map').getScreenCTM().inverse())
     let min=110
@@ -985,11 +1087,11 @@ function startCooling(data){
   }
   $('#cool-export').onclick=()=>{
     pause()
-    const rows=[['hour','speed_kmh','limit_min','seats_per_site','point','demand','too_far','no_seat',...active.hubs.map(letter)].join(',')]
+    const rows=[['hour','speed_kmh','limit_min','initial_seats_per_site','flex_percent','point','demand','too_far','no_seat',...active.hubs.map(letter)].join(',')]
     active.flows.forEach((row,i)=>{
       const unmet=study.demand[i]-row.reduce((a,b)=>a+b,0)
       const far=active.hubs.every(h=>net.paths[h][net.demand[i]]>options.minutes*options.speed*1000/60)
-      rows.push([options.hour,options.speed,options.minutes,options.seats,i+1,study.demand[i],far?unmet:0,far?0:unmet,...row].join(','))
+      rows.push([options.hour,options.speed,options.minutes,options.seats,options.flex,i+1,study.demand[i],far?unmet:0,far?0:unmet,...row].join(','))
     })
     const a=document.createElement('a')
     a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}))
