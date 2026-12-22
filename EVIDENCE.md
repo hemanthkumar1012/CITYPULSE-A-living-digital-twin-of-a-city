@@ -1,5 +1,15 @@
 # CityPulse development record
 
+## Cooling center transfers and all-day siting
+
+The planning question was whether five centers could serve more of the same synthetic demand without adding seats. The 200-seat example at 14:00 rose from 179 to 189 seated. The optimizer preserves total capacity, limits both lending and receiving, then prioritizes attendance, total walking distance and fewer transfers in that order.
+
+The day worker ranks 20 sites at 11 independent hours. Reusing symmetric demand profiles cuts the run to six distinct profiles. Site B adds 319 filled seats summed across the snapshots. This does not measure unique people. The model assumes costless hourly transfers.
+
+The tests compare small networks with exhaustive assignments, check capacity and reconcile the day study with the map. Browser checks exercise CSV download, hour selection and URL replay. On Windows x64 with Node 24.21.0, two warmups and 20 samples, the day study took 146.90 ms median and 173.23 ms p95. These timings exclude rendering.
+
+[Open the example](https://citypulse-port-azure-hk.vercel.app/?cooling&speed=3&minutes=10&seats=40&flex=25) · [Screenshot](seats.jpg)
+
 ## Road resilience
 
 The earlier lab could inspect a chosen street. The [road study](https://citypulse-port-azure-hk.vercel.app/?lab&scan) now ranks all closures and compares the active hubs with the best worst-case configuration. At 18 km/h, replacing X with Q alongside I raises worst-case reach from 75 to 82 of 144 points, while normal reach falls from 89 to 88.

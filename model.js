@@ -607,8 +607,13 @@ export const coolingHubs=[6,8,12,16,18]
 
 // Successive shortest augmenting paths. Reverse edges allow a previous
 // assignment to move, avoiding the capacity traps of nearest-first routing.
-export function allocateCooling(costs,demand,capacity){
-  const n=demand.length,m=capacity.length,source=n+m,sink=source+1
+export function allocateCooling(costs,demand,capacity,flex=0){
+  if(![0,10,25,50].includes(flex))throw RangeError('Invalid transfer allowance')
+  const n=demand.length,m=capacity.length,source=n+m,pool=source+1,sink=pool+1
+  const movable=capacity.map(n=>Math.floor(n*flex/100))
+  const available=movable.reduce((a,b)=>a+b,0)
+  // A whole meter of walking outweighs all possible transfer penalties.
+  const scale=available+1
   const graph=Array.from({length:sink+1},()=>[])
   function edge(u,v,left,weight){
     const forward={v,left,weight,back:graph[v].length}
@@ -618,12 +623,19 @@ export function allocateCooling(costs,demand,capacity){
     return reverse
   }
   let far=0,total=0,seated=0,metres=0
-  capacity.forEach((slots,j)=>edge(n+j,sink,slots,0))
+  edge(pool,sink,available,0)
+  capacity.forEach((slots,j)=>{
+    edge(n+j,sink,slots-movable[j],0)
+    if(movable[j]){
+      edge(n+j,pool,movable[j],0)
+      edge(n+j,pool,movable[j],1)
+    }
+  })
   const assignments=costs.map((row,i)=>{
     total+=demand[i]
     if(!row.some(Number.isFinite))far+=demand[i]
     edge(source,i,demand[i],0)
-    return row.map((distance,j)=>Number.isFinite(distance)?edge(i,n+j,demand[i],distance):null)
+    return row.map((distance,j)=>Number.isFinite(distance)?edge(i,n+j,demand[i],distance*scale):null)
   })
   const distance=new Float64Array(graph.length),prev=new Array(graph.length),queued=new Uint8Array(graph.length)
   while(true){
@@ -659,10 +671,43 @@ export function allocateCooling(costs,demand,capacity){
   }
   const flows=assignments.map(row=>row.map(e=>e?.left||0))
   const loads=capacity.map((_,j)=>flows.reduce((sum,row)=>sum+row[j],0))
-  return {flows,loads,seated,far,full:total-seated-far,metres}
+  // Pair excess loads with spare transferable seats in stable site order.
+  const layout=capacity.slice(),transfers=[]
+  let moves=0
+  loads.forEach((load,to)=>{
+    for(let from=0;from<m&&layout[to]<load;from++){
+      const count=Math.min(load-layout[to],layout[from]-Math.max(loads[from],capacity[from]-movable[from]))
+      if(count<=0)continue
+      transfers.push({from,to,count})
+      layout[from]-=count
+      layout[to]+=count
+      moves+=count
+    }
+  })
+  return {flows,loads,seated,far,full:total-seated-far,metres:Math.floor(metres/scale),capacity:layout,moves,transfers}
 }
 
-export function coolingStudy(net,{hour,speed,minutes,seats,off}){
+// Keep the same pop-up location across eleven independent hourly snapshots.
+// Demand is symmetric about 14:00, so compute each unique profile once.
+export function coolingDay(net,options){
+  const profiles=new Map(),sites=new Map()
+  for(let hour=9;hour<=19;hour++){
+    const key=Math.abs(hour-14)
+    if(!profiles.has(key))profiles.set(key,coolingStudy(net,{...options,hour}))
+    const {base,ranked}=profiles.get(key)
+    for(const p of ranked){
+      if(!sites.has(p.id))sites.set(p.id,{id:p.id,seated:0,metres:0,moves:0,rows:[]})
+      const result=sites.get(p.id)
+      result.seated+=p.seated
+      result.metres+=p.metres
+      result.moves+=p.moves
+      result.rows.push({hour,seated:p.seated,base:base.seated,unmet:p.full+p.far})
+    }
+  }
+  return [...sites.values()].sort((a,b)=>b.seated-a.seated||a.metres-b.metres||a.moves-b.moves||a.id-b.id)
+}
+
+export function coolingStudy(net,{hour,speed,minutes,seats,off,flex=0}){
   if(!Number.isInteger(hour)||hour<9||hour>19||![3,4,5].includes(speed)||![10,15,20].includes(minutes)||
     ![40,70,100,150].includes(seats)||!(off===-1||coolingHubs.includes(off)))throw RangeError('Invalid cooling scenario')
   const peak=Math.exp(-(((hour-14)/3)**2))
@@ -674,11 +719,14 @@ export function coolingStudy(net,{hour,speed,minutes,seats,off}){
       const d=net.paths[id][v]
       return d<=limit?Math.round(d):Infinity
     }))
-    return {hubs,...allocateCooling(costs,demand,hubs.map(()=>seats))}
+    const slots=hubs.map(()=>seats)
+    const fixed=allocateCooling(costs,demand,slots)
+    const result=flex?allocateCooling(costs,demand,slots,flex):fixed
+    return {hubs,...result,fixed:{seated:fixed.seated,metres:fixed.metres,loads:fixed.loads}}
   }
   const base=score(open)
   const ranked=net.sites.flatMap((_,id)=>coolingHubs.includes(id)?[]:[{id,...score([...open,id])}])
-  ranked.sort((a,b)=>b.seated-a.seated||a.metres-b.metres||a.id-b.id)
+  ranked.sort((a,b)=>b.seated-a.seated||a.metres-b.metres||a.moves-b.moves||a.id-b.id)
   return {base,demand,ranked}
 }
 

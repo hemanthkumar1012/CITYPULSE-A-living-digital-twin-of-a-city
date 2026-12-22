@@ -1,6 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {allocateCooling,coolingStudy,buildNetwork} from '../model.js'
+import {allocateCooling,coolingStudy,coolingDay,buildNetwork} from '../model.js'
+
+test('Day ranking keeps one site, reconciles every hour and enforces the seat budget',()=>{
+  const net=buildNetwork(data)
+  const options={speed:3,minutes:10,seats:40,off:-1,flex:25}
+  const day=coolingDay(net,options)
+  assert.equal(day.length,20)
+  for(const p of day){
+    assert.equal(p.rows.length,11)
+    assert.equal(p.seated,p.rows.reduce((sum,r)=>sum+r.seated,0))
+    assert.ok(p.seated<=day[0].seated)
+    assert.deepEqual(p.rows.map(r=>r.hour),Array.from({length:11},(_,i)=>i+9))
+  }
+  const study=coolingStudy(net,{...options,hour:14})
+  assert.equal(study.base.fixed.seated,179)
+  assert.equal(study.base.seated,189)
+  assert.equal(study.base.moves,10)
+  for(const p of study.ranked){
+    assert.equal(day.find(d=>d.id===p.id).rows[5].seated,p.seated)
+    assert.equal(p.capacity.reduce((a,b)=>a+b),240)
+    assert.ok(p.capacity.every(n=>n>=30&&n<=50))
+    assert.equal(p.transfers.reduce((sum,t)=>sum+t.count,0),p.moves)
+  }
+})
 import data from '../bengaluru.json' with {type:'json'}
 
 test('Reassign a flexible visitor so a person with only one option gets a seat',()=>{
@@ -17,6 +40,22 @@ test('Separate distance and capacity gaps, including split groups',()=>{
   assert.equal(result.far,3)
   assert.equal(result.metres,40)
   assert.deepEqual(result.loads,[2,1])
+})
+
+test('Flexible seats match exhaustive feasible layouts without creating capacity',()=>{
+  for(const costs of [[[1,Infinity],[2,3]],[[1,2],[Infinity,4]],[[5,1],[4,2]],[[2,2],[2,2]]]){
+    for(const demand of [[6,1],[2,7],[2,1],[4,4]]){
+      const expected=[-2,-1,0,1,2].map(n=>({...allocateCooling(costs,demand,[4+n,4-n]),moves:Math.abs(n)}))
+        .sort((a,b)=>b.seated-a.seated||a.metres-b.metres||a.moves-b.moves)[0]
+      const actual=allocateCooling(costs,demand,[4,4],50)
+      assert.equal(actual.seated,expected.seated)
+      assert.equal(actual.metres,expected.metres)
+      assert.equal(actual.moves,expected.moves)
+      assert.equal(actual.capacity.reduce((a,b)=>a+b),8)
+      assert.ok(actual.loads.every((n,i)=>n<=actual.capacity[i]))
+    }
+  }
+  assert.throws(()=>allocateCooling([[1]],[5],[4],99))
 })
 
 test('All small two-center networks agree with exhaustive assignment',()=>{
