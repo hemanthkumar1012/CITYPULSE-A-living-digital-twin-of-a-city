@@ -6,7 +6,7 @@ import {initial,spend,edit,cost,roads,encode,decode,buildNetwork,evaluate,optimi
 
 import {conditions,rankSites,sitePlan,siteStudy,roadIndex,roadImpact,roadSearch} from './model.js'
 
-import {coolingHubs,coolingStudy,coolingDay,distances} from './model.js'
+import {coolingRisk,coolingHubs,coolingStudy,coolingDay,distances} from './model.js'
 
 if(new URLSearchParams(location.search).has('cooling')){
   import('./bengaluru.json').then(({default:data})=>startCooling(data)).catch(error=>{console.error(error);unavailable(true)})
@@ -878,12 +878,14 @@ function startCooling(data){
     $('#motion').textContent=motion?'Pause motion':'Animate routes'
   }
   setMotion()
-  $('#motion').onclick=()=>{motion=!motion;setMotion()}
+  $('#motion').onclick=()=>{motion=!motion;setMotion();if(!motion)pause()}
   function pause(){
+    stopDrill()
     clearInterval(timer);timer=null;$('#cool-play').textContent='Play day'
   }
   $('#cool-play').onclick=()=>{
     if(timer)return pause()
+    stopDrill()
     $('#cool-play').textContent='Pause day'
     timer=setInterval(()=>{
       if(!study||document.hidden)return
@@ -896,6 +898,11 @@ function startCooling(data){
     study=null
     clearTimeout(timeout)
     options=Object.fromEntries(['hour','speed','minutes','seats','off','flex'].map(id=>[id,+$('#'+id).value]))
+    const riskKey=[options.hour,options.speed,options.minutes,options.seats,options.flex].join(',')
+    if(riskKey!==riskSignature){
+      resetRisk()
+      riskSignature=riskKey
+    }
     const signature=[options.speed,options.minutes,options.seats,options.off,options.flex].join(',')
     if(signature!==daySignature){
       daySignature=signature
@@ -932,6 +939,11 @@ function startCooling(data){
     const {seated,far,full,hubs,flows,loads}=active
     const focused=+inspect.value-1
     const query=new URLSearchParams('cooling')
+    if(riskData){
+      query.set('risk',plan.value)
+      markCase()
+    }
+    $('#closed-marker').innerHTML=options.off<0?'':'<g transform="translate('+point(net.sites[options.off])+')"><circle r="78" fill="#802f27" stroke="#ffbe98" stroke-width="10"/><text y="23" text-anchor="middle" font-size="63" font-weight="800" fill="white">'+letter(options.off)+'×</text></g>'
     for(const id of ['hour',...fields])if($('#'+id).value)query.set(id,$('#'+id).value)
     history.replaceState(null,'','?'+query)
     $('#cool-numbers').innerHTML='<strong>'+seated+'</strong> of '+(seated+far+full)+' seated<div><span>'+far+' too far</span><span>'+full+' blocked by capacity</span></div>'
@@ -948,6 +960,14 @@ function startCooling(data){
     })
     drawAllocation()
     const routes=[],gaps=[]
+    const mapped=riskData&&(active===base?riskData.base:riskData.sites.find(s=>s.id===active.id))
+    const losses=mapped?.rows.find(r=>r.off===options.off)?.losses
+    const lossKey=$('#loss-key')
+    lossKey.hidden=!losses||options.off===-1
+    if(!lossKey.hidden){
+      const affected=losses.filter(Boolean).length
+      lossKey.textContent='◎ '+affected+' points lost seats vs all open. Rings mark local decreases, before gains elsewhere.'
+    }
     net.demand.forEach((v,i)=>{
       const [x,y]=data.points[v]
       const gap=demand[i]-flows[i].reduce((a,b)=>a+b,0)
@@ -957,6 +977,7 @@ function startCooling(data){
         '<rect x="-24" y="-24" width="48" height="48" transform="rotate(45)" fill="#ffd36b"/>':
         '<circle r="'+r+'" fill="#7ae6ce"/>'
       gaps.push('<g transform="translate('+x+' '+y+')"><title>Point '+(i+1)+' · '+gap+' unmet</title>'+shape+(focused===i?'<circle r="63" fill="none" stroke="white" stroke-width="11"/>':'')+'</g>')
+      if(losses?.[i])gaps.push('<g transform="translate('+x+' '+y+')"><circle class="loss-ring" r="49" fill="none" stroke="#ffaad7" stroke-width="9"><title>Point '+(i+1)+' · '+losses[i]+' fewer seated</title></circle></g>')
       if(focused>=0&&focused!==i)return
       const info=[]
       flows[i].forEach((n,j)=>{
@@ -1061,6 +1082,135 @@ function startCooling(data){
       job.postMessage({day:true,options:settings,network:{paths:net.paths,demand:net.demand,sites:net.sites}})
     }catch{local()}
   }
+  const runRisk=$('#risk-run'),note=$('#risk-note'),plan=$('#risk-plan'),play=$('#risk-play')
+  const intro=note.textContent
+  let riskData,riskJob,riskTimeout,riskSignature,drill
+  function stopDrill(){
+    clearInterval(drill)
+    drill=null
+    play.textContent='Play closures'
+  }
+  function resetRisk(){
+    stopDrill()
+    riskJob?.terminate()
+    clearTimeout(riskTimeout)
+    riskJob=riskData=null
+    runRisk.disabled=false
+    $('#risk-output').hidden=true
+    note.textContent=intro
+  }
+  function markCase(){
+    const changes=$('#risk-loss')
+    changes.replaceChildren()
+    const site=riskData.sites.find(p=>p.id===+plan.value)
+    if(options.off>=0&&pop.value===plan.value){
+      const {losses}=site.rows.find(r=>r.off===options.off)
+      const ranked=losses.map((n,i)=>({n,i})).filter(p=>p.n).sort((a,b)=>b.n-a.n)
+      changes.textContent=ranked.length?'Largest local drops vs all open':'No point lost seats in this closure.'
+      for(const {i,n} of ranked.slice(0,3)){
+        const button=document.createElement('button')
+        button.textContent='Point '+(i+1)+' · '+n+' fewer'
+        button.onclick=()=>{pause();applyCase(options.off,i+1);$('#heat-map').scrollIntoView({block:'center'})}
+        changes.append(button)
+      }
+    }
+    for(const b of $('#risk-bars').children)b.setAttribute('aria-pressed',String(+b.dataset.off===options.off&&pop.value===plan.value))
+    $('#risk-current').textContent=study?(options.off<0?'All open':letter(options.off)+' closed')+' · '+(pop.value==='-1'?'No pop-up':'Site '+letter(+pop.value))+' · '+active.seated+' seated on map':'Updating map…'
+  }
+  function applyCase(off,pointId=''){
+    $('#off').value=off
+    pop.value=plan.value
+    inspect.value=pointId
+    request()
+  }
+  function drawRisk(){
+    const site=riskData.sites.find(p=>p.id===+plan.value)
+    const bars=$('#risk-bars')
+    bars.replaceChildren()
+    const maximum=options.seats*6
+    for(const [i,row] of site.rows.entries()){
+      const b=document.createElement('button')
+      b.dataset.off=row.off
+      const before=riskData.base.rows[i].seated
+      b.innerHTML='<span>'+(i?'Close '+letter(row.off):'All open')+'</span><strong>'+row.seated+'</strong><i><em style="width:'+100*row.seated/maximum+'%"></em></i><span>vs '+before+' · +'+(row.seated-before)+'</span>'
+      b.onclick=()=>{pause();applyCase(row.off);$('#heat-map').scrollIntoView({block:'center'})}
+      bars.append(b)
+    }
+    markCase()
+    const points=$('#risk-points')
+    points.textContent='Priority points'
+    const gaps=site.gaps.map((n,i)=>({n,i})).filter(g=>g.n).sort((a,b)=>b.n-a.n).slice(0,3)
+    if(!gaps.length)points.textContent='All visits served in every closure.'
+    for(const {n,i} of gaps){
+      const button=document.createElement('button')
+      button.textContent='Point '+(i+1)+' · '+n+' unmet'
+      button.title='Inspect the largest gap here with '+letter(site.peakGap[i].off)+' closed'
+      button.onclick=()=>{pause();applyCase(site.peakGap[i].off,i+1);$('#heat-map').scrollIntoView({block:'center'})}
+      points.append(button)
+    }
+  }
+  function compareRisk(preferred,scroll){
+    pause()
+    resetRisk()
+    runRisk.disabled=true
+    note.textContent='Testing 20 sites against five closures…'
+    const settings=options
+    function show(data){
+      resetRisk()
+      riskData=data
+      const {base,sites,normalId}=data,best=sites[0],normal=sites.find(p=>p.id===normalId)
+      note.textContent='At '+$('#hour-label').textContent+', site '+letter(best.id)+' serves at least '+best.worst.seated+' visitors across five single-center closures. The lowest coverage without a pop-up is '+base.worst.seated+'.'
+      $('#risk-stats').innerHTML=[['No pop-up',base],['Best all open · '+letter(normal.id),normal],['Best worst case · '+letter(best.id),best]].map(([name,p])=>
+        '<div><b>'+name+'</b><strong>'+p.worst.seated+' <span>worst case</span></strong><span>'+p.normal.seated+' all open · '+letter(p.worst.off)+' closed at minimum</span></div>').join('')
+      plan.replaceChildren(...sites.map(p=>new Option('Site '+letter(p.id)+' · min '+p.worst.seated,p.id)))
+      if(sites.some(p=>String(p.id)===preferred))plan.value=preferred
+      $('#risk-output').hidden=false
+      drawRisk()
+      if(scroll&&preferred==='demo')applyCase(best.worst.off)
+      else if(study)render()
+      if(scroll)$('#risk').scrollIntoView({block:'center'})
+    }
+    const local=()=>show(coolingRisk(net,settings))
+    try{
+      const job=new Worker(new URL('./cooling-worker.js',import.meta.url),{type:'module'})
+      riskJob=job
+      job.onmessage=e=>{if(job===riskJob)show(e.data)}
+      job.onerror=()=>{if(job===riskJob)local()}
+      riskTimeout=setTimeout(local,12000)
+      job.postMessage({risk:true,options:settings,network:{paths:net.paths,demand:net.demand,sites:net.sites}})
+    }catch{local()}
+  }
+  runRisk.onclick=()=>compareRisk(null,true)
+  $('#risk-demo').onclick=()=>{
+    pause()
+    for(const [id,value] of Object.entries({hour:14,speed:4,minutes:10,seats:70,off:-1,flex:25,pop:-1,'cool-point':''}))$('#'+id).value=value
+    request()
+    compareRisk('demo',true)
+  }
+  plan.onchange=()=>{pause();drawRisk();applyCase(options.off)}
+  play.onclick=()=>{
+    if(drill)return stopDrill()
+    pause()
+    play.textContent='Stop drill'
+    let i=0
+    applyCase(coolingHubs[i++])
+    drill=setInterval(()=>{
+      if(!study||document.hidden)return
+      if(i===coolingHubs.length)return stopDrill()
+      applyCase(coolingHubs[i++])
+    },2000)
+  }
+  $('#risk-export').onclick=()=>{
+    pause()
+    const lines=['hour,speed_kmh,limit_min,seats_per_site,flex_percent,pop_up,closed,seated,too_far,full,walking_metres']
+    for(const p of [riskData.base,...riskData.sites])for(const r of p.rows){
+      lines.push([options.hour,options.speed,options.minutes,options.seats,options.flex,p.id<0?'none':letter(p.id),r.off<0?'none':letter(r.off),r.seated,r.far,r.full,r.metres].join(','))
+    }
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}))
+    a.download='cooling-closures.csv';a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
   $('#seat-demo').onclick=()=>{
     pause()
     for(const [id,value] of Object.entries({hour:14,speed:3,minutes:10,seats:40,off:-1,flex:25,pop:-1,'cool-point':''}))$('#'+id).value=value
@@ -1104,4 +1254,5 @@ function startCooling(data){
     worker.onerror=fallback
   }catch{}
   request()
+  if(params.has('risk'))compareRisk(params.get('risk'),false)
 }

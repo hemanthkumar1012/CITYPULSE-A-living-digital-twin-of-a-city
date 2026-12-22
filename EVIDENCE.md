@@ -1,5 +1,13 @@
 # CityPulse development record
 
+## Cooling center closure drill
+
+The question was whether a site optimized for normal attendance stays effective when a permanent center closes. [Replay the experiment](https://citypulse-port-azure-hk.vercel.app/?cooling&hour=14&speed=4&minutes=10&seats=70&flex=25&risk=2&pop=2&off=18). Sites Y and C both seat 420 with all centers open. Minimum attendance across five closures improves from 340 at Y to 346 at C. With S closed and C open, 12 points lose seats relative to the same layout with all centers open.
+
+The worker evaluates 21 layouts across six scenarios. Tests compare every row with the hourly map solver and check local losses against assigned flows. Browser checks cover animation controls, case selection, point inspection, CSV, saved links and invalidation on input changes. All 43 tests passed locally, with zero rule failures across 13 axe scans. The model benchmark on Windows x64 with Node 24.21.0 measured 298.47 ms median and 390.69 ms p95 after two warmups and 20 samples.
+
+[Comparison screenshot](closures.jpg). Counts use synthetic demand and independent closures. Pink rings show allocation changes by point. They cannot identify individual displaced visitors.
+
 ## Cooling center transfers and all-day siting
 
 The planning question was whether five centers could serve more of the same synthetic demand without adding seats. The 200-seat example at 14:00 rose from 179 to 189 seated. The optimizer preserves total capacity, limits both lending and receiving, then prioritizes attendance, total walking distance and fewer transfers in that order.

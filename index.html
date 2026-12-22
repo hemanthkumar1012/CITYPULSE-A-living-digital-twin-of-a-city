@@ -11,7 +11,7 @@
 <main>
   <div class="cool-intro">
     <div><h1>Where can people cool down?</h1><p>Central Bengaluru · Simulated visitors and centers on mapped roads. No live availability.</p></div>
-    <button id="cool-export" disabled>Download assignments ↓</button>
+    <div class="risk-actions"><button id="risk-demo">Try a closure drill</button><button id="cool-export" disabled>Download assignments ↓</button></div>
   </div>
   <div class="cool-layout">
     <section aria-label="Cooling access map">
@@ -19,9 +19,10 @@
         <input id="hour" aria-label="Hour from 9 to 19" type="range" min="9" max="19" value="14"><button id="motion">Pause motion</button>
       </div>
       <svg id="heat-map" role="img" aria-label="Walking routes and unmet cooling demand on Bengaluru streets" viewBox="-105 -105 3353 3212">
-        <g id="cool-streets"></g><g id="walks"></g><g id="gaps"></g><g id="centers"></g>
+        <g id="cool-streets"></g><g id="walks"></g><g id="gaps"></g><g id="centers"></g><g id="closed-marker"></g>
       </svg>
       <div class="cool-key"><span>● Seated</span><span>◆ Full</span><span>▲ Too far</span><span>✚ Pop-up</span></div>
+      <div id="loss-key" hidden></div>
       <div class="inspect"><select id="cool-point" aria-label="Inspect demand point"><option value="">Inspect point…</option></select><span id="point-label">Select a point to trace its allocation.</span></div>
       <a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
     </section>
@@ -44,6 +45,24 @@
       </div>
     </aside>
   </div>
+  <section id="risk" aria-label="Cooling center closure drill">
+    <div class="seat-header"><div><small>CONTINGENCY PLANNING</small><h2>What if a center closes?</h2></div>
+      <button id="risk-run">Test five closures</button></div>
+    <p id="risk-note" role="status">Compare 20 pop-up sites against five independent closures at the selected hour. Each scenario starts with all other centers open.</p>
+    <div id="risk-output" hidden>
+      <div id="risk-stats"></div>
+      <div class="risk-actions">
+        <label>Inspect plan <select id="risk-plan"></select></label>
+        <button id="risk-play">Play closures</button><button id="risk-export">Download comparison ↓</button>
+      </div>
+      <p>Choose a case to update the map. Bars show seating with the selected pop-up against the same closure without it.</p>
+      <strong id="risk-current"></strong>
+      <div id="risk-bars"></div>
+      <div id="risk-loss"></div>
+      <div id="risk-points"></div>
+      <p>Priority points have the most unserved visits summed across five alternatives. Counts can repeat. The pop-up stays open, and seat transfers reset in each case.</p>
+    </div>
+  </section>
   <section id="seat-study" aria-label="Seat allocation comparison">
     <div class="seat-header"><div><small>INVESTMENT COMPARISON</small><h2>Move seats or open a center?</h2></div><button id="move-export" disabled>Download seat plan ↓</button></div>
     <div id="seat-cards"></div>

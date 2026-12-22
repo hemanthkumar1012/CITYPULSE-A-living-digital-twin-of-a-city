@@ -1,6 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {allocateCooling,coolingStudy,coolingDay,buildNetwork} from '../model.js'
+import {allocateCooling,coolingStudy,coolingDay,buildNetwork,coolingHubs,coolingRisk} from '../model.js'
+import data from '../bengaluru.json' with {type:'json'}
+
+test('Closure ranking protects the least served case across all 20 sites',()=>{
+  const net=buildNetwork(data)
+  const settings={speed:4,minutes:10,hour:14,seats:70,flex:25,off:12}
+  const {base,normalId,sites}=coolingRisk(net,settings)
+  assert.equal(sites.length,20)
+  assert.equal(normalId,24)
+  assert.equal(sites[0].id,2)
+  assert.equal(sites[0].normal.seated,420)
+  assert.equal(sites[0].worst.seated,346)
+  assert.equal(sites.find(p=>p.id===normalId).worst.seated,340)
+  assert.equal(base.worst.seated,280)
+  for(const site of [base,...sites]){
+    assert.deepEqual(site.rows.map(r=>r.off),[-1,...coolingHubs])
+    assert.equal(site.worst.seated,Math.min(...site.rows.slice(1).map(r=>r.seated)))
+    assert.equal(site.gaps.reduce((n,v)=>n+v,0),site.rows.slice(1).reduce((n,r)=>n+r.far+r.full,0))
+  }
+  for(const off of [-1,...coolingHubs]){
+    const study=coolingStudy(net,{...settings,off})
+    for(const site of [base,...sites]){
+      const row=site.rows.find(r=>r.off===off)
+      const expected=site.id<0?study.base:study.ranked.find(s=>s.id===site.id)
+      for(const key of ['seated','metres','far','full'])assert.equal(row[key],expected[key])
+      assert.deepEqual(row.losses,expected.flows.map((flows,i)=>Math.max(0,site.baseline[i]-flows.reduce((a,b)=>a+b,0))))
+      assert.ok(row.losses.reduce((a,b)=>a+b,0)>=site.normal.seated-row.seated)
+    }
+  }
+})
 
 test('Day ranking keeps one site, reconciles every hour and enforces the seat budget',()=>{
   const net=buildNetwork(data)
@@ -24,7 +53,6 @@ test('Day ranking keeps one site, reconciles every hour and enforces the seat bu
     assert.equal(p.transfers.reduce((sum,t)=>sum+t.count,0),p.moves)
   }
 })
-import data from '../bengaluru.json' with {type:'json'}
 
 test('Reassign a flexible visitor so a person with only one option gets a seat',()=>{
   const result=allocateCooling([[1,4],[2,Infinity]],[1,1],[1,1])

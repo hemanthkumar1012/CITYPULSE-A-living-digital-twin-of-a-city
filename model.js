@@ -707,6 +707,38 @@ export function coolingDay(net,options){
   return [...sites.values()].sort((a,b)=>b.seated-a.seated||a.metres-b.metres||a.moves-b.moves||a.id-b.id)
 }
 
+// Compare one fixed pop-up across every single permanent-center closure.
+export function coolingRisk(net,options){
+  const plans=new Map()
+  for(const off of [-1,...coolingHubs]){
+    const {base,ranked,demand}=coolingStudy(net,{...options,off})
+    for(const p of [{...base,id:-1},...ranked]){
+      if(!plans.has(p.id))plans.set(p.id,{id:p.id,rows:[],gaps:demand.map(()=>0),peakGap:demand.map(()=>({count:0,off:-1}))})
+      const plan=plans.get(p.id)
+      const assigned=p.flows.map(row=>row.reduce((a,b)=>a+b,0))
+      if(off===-1)plan.baseline=assigned
+      const losses=assigned.map((n,i)=>Math.max(0,plan.baseline[i]-n))
+      plan.rows.push({off,seated:p.seated,far:p.far,full:p.full,metres:p.metres,losses})
+      if(off!==-1)p.flows.forEach((row,i)=>{
+        const count=demand[i]-row.reduce((a,b)=>a+b,0)
+        plan.gaps[i]+=count
+        if(count>plan.peakGap[i].count)plan.peakGap[i]={count,off}
+      })
+    }
+  }
+  const [base,...sites]=[...plans.values()].map(plan=>{
+    const cases=plan.rows.slice(1)
+    const worst=cases.reduce((a,b)=>a.seated<=b.seated?a:b)
+    const total=cases.reduce((n,r)=>n+r.seated,0)
+    const normal=plan.rows[0]
+    return {...plan,worst,total,normal}
+  })
+  const normal=sites[0]
+  sites.sort((a,b)=>b.worst.seated-a.worst.seated||b.total-a.total||
+    b.normal.seated-a.normal.seated||a.normal.metres-b.normal.metres||a.id-b.id)
+  return {base,normalId:normal.id,sites}
+}
+
 export function coolingStudy(net,{hour,speed,minutes,seats,off,flex=0}){
   if(!Number.isInteger(hour)||hour<9||hour>19||![3,4,5].includes(speed)||![10,15,20].includes(minutes)||
     ![40,70,100,150].includes(seats)||!(off===-1||coolingHubs.includes(off)))throw RangeError('Invalid cooling scenario')
